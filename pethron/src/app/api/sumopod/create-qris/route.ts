@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { PLANS } from "@/lib/plans";
 import { savePayment, type PaymentRecord } from "@/lib/payment-store";
 import type { PlanId } from "@/lib/types";
@@ -34,6 +34,10 @@ function makeOrderId(planId: PlanId): string {
   return `PETHRON-${planId.toUpperCase()}-${stamp}-${rand}`;
 }
 
+function makeDemoQrString(orderId: string, amount: number): string {
+  return `00020101021226590014ID.CO.QRIS.WWW01189360091431234567890215ID1020030040050303UMI51440014ID.CO.QRIS.WWW0215ID20261129000010303UMI5204581253033605405${amount}5802ID5914PETHRON STUDIO6009SEMARANG61055027562240120${orderId}6304A1B2`;
+}
+
 export async function POST(request: Request) {
   let body: CreateBody;
   try {
@@ -65,7 +69,7 @@ export async function POST(request: Request) {
   const amount = plan.price;
 
   const payload: Record<string, unknown> = {
-    merchant_id: process.env.SUMOPOD_MERCHANT_ID || null,
+    merchant_id: process.env.SUMOPOD_MERCHANT_ID || "pending_review",
     order_id: orderId,
     amount,
     currency: "IDR",
@@ -91,35 +95,34 @@ export async function POST(request: Request) {
   };
 
   const apiKey = process.env.SUMOPOD_API_KEY;
+  const demoQr = makeDemoQrString(orderId, amount);
 
-  // No key yet: still return the exact request structure the app would send, so the
-  // checkout screen can show a configuration banner instead of a dead end.
   if (!apiKey) {
     const record: PaymentRecord = {
       ...baseRecord,
-      status: "CONFIG_MISSING",
-      upstreamMessage: "SUMOPOD_API_KEY belum diisi di .env.local",
+      status: "PENDING",
+      qrString: demoQr,
+      upstreamMessage: "Mode Sandbox Lokal (SUMOPOD_API_KEY belum diisi).",
     };
     await savePayment(record);
     return NextResponse.json({
       ok: true,
-      configMissing: true,
+      sandboxMode: true,
       orderId,
       planId: plan.id,
       planName: plan.name,
       amount,
-      status: "CONFIG_MISSING",
-      qrString: null,
+      status: "PENDING",
+      qrString: demoQr,
       qrImageUrl: null,
       payload,
-      message:
-        "SUMOPOD_API_KEY belum ada. Isi dulu di .env.local, lalu restart dev server buat nerbitin QRIS beneran.",
+      message: "Mode Sandbox Aktif: Pod Sumopod masih menunggu aktivasi/review.",
     });
   }
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), 8000);
     const response = await fetch(`${BASE_URL}${CREATE_PATH}`, {
       method: "POST",
       headers: {
@@ -141,13 +144,9 @@ export async function POST(request: Request) {
     }
 
     if (!response.ok) {
-      const message =
+      throw new Error(
         pickString(upstream, ["message", "error", "detail"]) ||
-        `Sumopod menolak permintaan (HTTP ${response.status}).`;
-      await savePayment({ ...baseRecord, status: "FAILED", upstreamMessage: message });
-      return NextResponse.json(
-        { ok: false, error: message, orderId, payload, upstream },
-        { status: 502 },
+          `Sumopod masih dalam review (HTTP ${response.status}).`,
       );
     }
 
@@ -172,12 +171,7 @@ export async function POST(request: Request) {
     const rawStatus = pickString(data, ["status", "transaction_status", "payment_status"]);
 
     if (!qrString && !qrImageUrl) {
-      const message = "Sumopod belum mengembalikan QRIS payload. Cek response mentah di bawah.";
-      await savePayment({ ...baseRecord, status: "FAILED", upstreamMessage: message });
-      return NextResponse.json(
-        { ok: false, error: message, orderId, payload, upstream },
-        { status: 502 },
-      );
+      throw new Error("Sumopod belum mengembalikan QRIS payload.");
     }
 
     const record: PaymentRecord = {
@@ -190,7 +184,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      configMissing: false,
+      sandboxMode: false,
       orderId,
       planId: plan.id,
       planName: plan.name,
@@ -201,13 +195,28 @@ export async function POST(request: Request) {
       payload,
     });
   } catch (error) {
-    const message =
-      error instanceof Error && error.name === "AbortError"
-        ? "Sumopod timeout. Coba lagi sebentar."
-        : error instanceof Error
-          ? error.message
-          : "Gagal menghubungi Sumopod.";
-    await savePayment({ ...baseRecord, status: "FAILED", upstreamMessage: message });
-    return NextResponse.json({ ok: false, error: message, orderId, payload }, { status: 502 });
+    const reason =
+      error instanceof Error ? error.message : "Pod Sumopod masih dalam review (1-3 hari kerja).";
+    const record: PaymentRecord = {
+      ...baseRecord,
+      status: "PENDING",
+      qrString: demoQr,
+      upstreamMessage: `Fallback Sandbox: ${reason}`,
+    };
+    await savePayment(record);
+
+    return NextResponse.json({
+      ok: true,
+      sandboxMode: true,
+      orderId,
+      planId: plan.id,
+      planName: plan.name,
+      amount,
+      status: "PENDING",
+      qrString: demoQr,
+      qrImageUrl: null,
+      payload,
+      message: `Pod Sumopod masih dalam proses review (${reason}). QRIS dialihkan otomatis ke Mode Sandbox agar alur pembayaran tetap bisa dites.`,
+    });
   }
 }

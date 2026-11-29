@@ -222,7 +222,7 @@ export default function StudioClient() {
           <motion.div
             animate={{ rotate: 360 }}
             transition={{ repeat: Number.POSITIVE_INFINITY, duration: 1.6, ease: "linear" }}
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-forest text-white"
+            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-dark text-white"
           >
             <Loader2 className="h-6 w-6" />
           </motion.div>
@@ -237,7 +237,7 @@ export default function StudioClient() {
                 transition={{ repeat: Number.POSITIVE_INFINITY, duration: 3.2, delay: index * 0.8 }}
                 className="flex items-center gap-2 text-xs text-muted"
               >
-                <span className="h-1 w-1 rounded-full bg-gold" /> {line}
+                <span className="h-1 w-1 rounded-full bg-lime-dark" /> {line}
               </motion.p>
             ))}
           </div>
@@ -250,7 +250,7 @@ export default function StudioClient() {
     return (
       <div className="px-4 py-10 sm:px-6 lg:py-14">
         {errorMessage ? (
-          <div className="mx-auto mb-4 w-full max-w-5xl rounded-xl bg-gold-soft px-4 py-2.5 text-xs text-gold">
+          <div className="mx-auto mb-4 w-full max-w-5xl rounded-xl bg-lime-dark-soft px-4 py-2.5 text-xs text-lime-dark">
             {errorMessage}
           </div>
         ) : null}
@@ -268,7 +268,7 @@ export default function StudioClient() {
     return (
       <div className="flex min-h-[60vh] items-center justify-center px-4">
         <div className="text-center">
-          <Loader2 className="mx-auto h-7 w-7 animate-spin text-forest" />
+          <Loader2 className="mx-auto h-7 w-7 animate-spin text-sky-dark" />
           <p className="mt-3 text-sm font-medium text-ink">Juri lagi nyusun pertanyaan...</p>
           <p className="mt-1 text-xs text-muted">Nyari bagian paling goyang dari pitch kamu.</p>
         </div>
@@ -299,7 +299,7 @@ export default function StudioClient() {
     return (
       <div className="px-4 py-10 sm:px-6 lg:py-14">
         <div className="mx-auto w-full max-w-3xl text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-soft px-3 py-1 text-xs font-semibold text-forest">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-dark-soft px-3 py-1 text-xs font-semibold text-sky-dark">
             <CheckCircle2 className="h-3.5 w-3.5" /> Sesi tersimpan
           </span>
           <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
@@ -314,21 +314,21 @@ export default function StudioClient() {
             <div className="flex flex-wrap items-center justify-center gap-8">
               <ScoreRing score={savedSession.overallScore} size={150} stroke={11} label="Overall" sublabel="readiness + Q&A" />
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-ivory px-4 py-3">
+                <div className="rounded-xl bg-canvas px-4 py-3">
                   <p className="font-mono text-2xl font-bold text-ink">
                     {savedSession.audit.deliveryScore.toFixed(1)}
                   </p>
                   <p className="text-[10px] uppercase tracking-wide text-muted">Delivery</p>
                 </div>
-                <div className="rounded-xl bg-ivory px-4 py-3">
+                <div className="rounded-xl bg-canvas px-4 py-3">
                   <p className="font-mono text-2xl font-bold text-ink">{qaAverage.toFixed(1)}</p>
                   <p className="text-[10px] uppercase tracking-wide text-muted">Q&A</p>
                 </div>
-                <div className="rounded-xl bg-ivory px-4 py-3">
+                <div className="rounded-xl bg-canvas px-4 py-3">
                   <p className="font-mono text-2xl font-bold text-ink">{savedSession.audit.wpm}</p>
                   <p className="text-[10px] uppercase tracking-wide text-muted">WPM</p>
                 </div>
-                <div className="rounded-xl bg-ivory px-4 py-3">
+                <div className="rounded-xl bg-canvas px-4 py-3">
                   <p className="font-mono text-2xl font-bold text-ink">{savedSession.audit.fillerCount}</p>
                   <p className="text-[10px] uppercase tracking-wide text-muted">Filler</p>
                 </div>
@@ -336,9 +336,9 @@ export default function StudioClient() {
             </div>
 
             {!isLoggedIn ? (
-              <div className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-gold/25 bg-gold-soft p-4 text-left sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-lime-dark/25 bg-lime-dark-soft p-4 text-left sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-2.5">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-lime-dark" />
                   <div>
                     <p className="text-sm font-semibold text-ink">Sesi ini masih mode guest.</p>
                     <p className="text-xs leading-relaxed text-muted">
@@ -349,7 +349,7 @@ export default function StudioClient() {
                 <button
                   type="button"
                   onClick={() => openAuth("register")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-white transition hover:bg-forest-hover"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sky-dark px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-dark-hover"
                 >
                   <UserPlus className="h-3.5 w-3.5" /> Simpan akun permanen
                 </button>
@@ -364,14 +364,14 @@ export default function StudioClient() {
           <div className="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row">
             <Link
               href="/history"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest px-5 py-3 text-sm font-semibold text-white transition hover:bg-forest-hover sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-sky-dark px-5 py-3 text-sm font-semibold text-white transition hover:bg-sky-dark-hover sm:w-auto"
             >
               <BarChart3 className="h-4 w-4" /> Lihat laporan lengkap
             </Link>
             <button
               type="button"
               onClick={resetAll}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-line bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:border-forest/30 hover:text-forest sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-line bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:border-sky-dark/30 hover:text-sky-dark sm:w-auto"
             >
               <RotateCcw className="h-4 w-4" /> Latihan lagi
             </button>
@@ -379,7 +379,7 @@ export default function StudioClient() {
 
           <Link
             href="/pricing"
-            className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-muted transition hover:text-forest"
+            className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-muted transition hover:text-sky-dark"
           >
             Mau sesi lebih panjang? Cek Pro Solo <ArrowRight className="h-3 w-3" />
           </Link>
@@ -390,14 +390,14 @@ export default function StudioClient() {
 
   return (
     <div className="px-4 py-16">
-      <div className="mx-auto max-w-md rounded-2xl border border-line bg-surface p-6 text-center">
+      <div className="mx-auto max-w-md rounded-2xl border border-line bg-surface p-6 tactile-card text-center">
         <Mic className="mx-auto h-6 w-6 text-muted" />
         <p className="mt-3 text-sm font-semibold text-ink">Sesi belum siap.</p>
         <p className="mt-1 text-xs text-muted">Coba mulai ulang dari kalibrasi.</p>
         <button
           type="button"
           onClick={resetAll}
-          className="mt-4 rounded-full bg-forest px-4 py-2 text-sm font-semibold text-white"
+          className="mt-4 rounded-full bg-sky-dark px-4 py-2 text-sm font-semibold text-white"
         >
           Mulai ulang
         </button>

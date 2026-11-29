@@ -92,5 +92,67 @@
       }
     },
     "upstreamMessage": "SUMOPOD_API_KEY belum diisi di .env.local"
+  },
+  {
+    "orderId": "PETHRON-PRO-MX1D1TN0-X3CFD",
+    "planId": "pro",
+    "planName": "Pro Solo",
+    "amount": 29000,
+    "customerName": "lin",
+    "customerEmail": "gyeoulino@gmail.com",
+    "status": "FAILED",
+    "qrString": null,
+    "qrImageUrl": null,
+    "createdAt": 1795927813453,
+    "payload": {
+      "merchant_id": null,
+      "order_id": "PETHRON-PRO-MX1D1TN0-X3CFD",
+      "amount": 29000,
+      "currency": "IDR",
+      "payment_method": "QRIS",
+      "description": "Pethron Pro Solo - 1 bulan",
+      "customer": {
+        "name": "lin",
+        "email": "gyeoulino@gmail.com"
+      },
+      "callback_url": "http://localhost:3000/api/sumopod/webhook",
+      "metadata": {
+        "planId": "pro",
+        "planName": "Pro Solo",
+        "product": "pethron"
+      }
+    },
+    "upstreamMessage": "fetch failed"
+  },
+  {
+    "orderId": "PETHRON-PRO-MX1DKSX2-6HQOD",
+    "planId": "pro",
+    "planName": "Pro Solo",
+    "amount": 29000,
+    "customerName": "vel",
+    "customerEmail": "gyeoulino@gmail.com",
+    "status": "PENDING",
+    "qrString": "00020101021226590014ID.CO.QRIS.WWW01189360091431234567890215ID1020030040050303UMI51440014ID.CO.QRIS.WWW0215ID20261129000010303UMI5204581253033605405290005802ID5914PETHRON STUDIO6009SEMARANG61055027562240120PETHRON-PRO-MX1DKSX2-6HQOD6304A1B2",
+    "qrImageUrl": null,
+    "createdAt": 1795928698989,
+    "payload": {
+      "merchant_id": "pending_review",
+      "order_id": "PETHRON-PRO-MX1DKSX2-6HQOD",
+      "amount": 29000,
+      "currency": "IDR",
+      "payment_method": "QRIS",
+      "description": "Pethron Pro Solo - 1 bulan",
+      "customer": {
+        "name": "vel",
+        "email": "gyeoulino@gmail.com"
+      },
+      "callback_url": "http://localhost:3000/api/sumopod/webhook",
+      "metadata": {
+        "planId": "pro",
+        "planName": "Pro Solo",
+        "product": "pethron"
+      }
+    },
+    "upstreamMessage": "Fallback Sandbox: fetch failed"
   }
 ]
