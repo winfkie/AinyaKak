@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+@theme {
+  /* Palet dietskuy */
+  --color-kulkas: #f4ebdf;
+  --color-kertas: #fffcf5;
+  --color-kuning: #fddb75;
+  --color-kuning-muda: #fef3cf;
+  --color-biru: #829fb9;
+  --color-biru-tua: #3d5a73;
+  --color-tinta: #232e38;
+  --color-garis: #e7d9c7;
+  --color-hijau: #4f7a5b;
+
+  --font-display: var(--font-bricolage);
+  --font-sans: var(--font-jakarta);
+
+  --shadow-kartu: 0 24px 50px -28px rgba(35, 46, 56, 0.38);
+  --shadow-cta: 0 5px 0 0 #232e38;
+
+  --radius-blok: 1.75rem;
+
+  --animate-muncul: muncul 0.55s cubic-bezier(0.22, 0.75, 0.28, 1) both;
+  --animate-goyang: goyang 0.4s ease-in-out;
+}
+
+@keyframes muncul {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes goyang {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-kulkas);
+    color: var(--color-tinta);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--color-kuning);
+    color: var(--color-tinta);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-biru-tua);
+    outline-offset: 3px;
+    border-radius: 8px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+/* Tekstur kertas halus di atas latar */
+.tekstur::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.55;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+}
+
+.pola-titik {
+  background-image: radial-gradient(var(--color-biru) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.bayang-kuning {
+  box-shadow: 6px 6px 0 0 var(--color-kuning);
+}
+
+/* Nomor gizi rata */
+.angka {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .panah {
+  transform: rotate(180deg);
+}
+
+/* Area gulir horizontal untuk chip tanpa scrollbar mengganggu */
+.tanpa-scrollbar {
+  scrollbar-width: none;
+}
+.tanpa-scrollbar::-webkit-scrollbar {
+  display: none;
+}
