@@ -439,7 +439,7 @@ function Landing({ configured, mode, setMode, showAuth, authEmail, setAuthEmail,
           </div>
           <div className="brand-surface mt-4 flex items-center gap-2 rounded-xl px-3.5 py-3 text-white"><Sparkles size={15} /><span className="text-xs font-medium">Riset Anda, terhubung dengan cermat.</span><ArrowRight size={14} className="ml-auto" /></div>
         </Card>
-        <div className="absolute -bottom-5 -left-5 hidden items-center gap-3 rounded-2xl border border-white bg-white px-4 py-3 shadow-card sm:flex"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eaf0ed] text-forest"><Globe2 size={17} /></span><div><div className="text-xs font-bold">Penelusuran global</div><div className="mt-0.5 text-[10px] text-[#8b978f]">Crossref + OpenAlex</div></div></div>
+        <div className="mt-4 hidden w-fit items-center gap-3 rounded-2xl border border-white bg-white px-4 py-3 shadow-card sm:flex"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eaf0ed] text-forest"><Globe2 size={17} /></span><div><div className="text-xs font-bold">Penelusuran global</div><div className="mt-0.5 text-[10px] text-[#8b978f]">Crossref + OpenAlex</div></div></div>
       </div>
     </section>
 
