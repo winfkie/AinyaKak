@@ -22,6 +22,8 @@ export interface Order {
   qrUrl?: string;
   providerRef?: string;
   provider: "sumopod" | "unconfigured";
+  userId?: string;
+  userEmail?: string;
   unlockToken?: string;
   lastProviderStatus?: string;
   note?: string;
@@ -107,6 +109,8 @@ export function createOrder(input: {
   sessionId?: string;
   provider: "sumopod" | "unconfigured";
   note?: string;
+  userId?: string;
+  userEmail?: string;
 }): Order {
   const db = loadDb();
   const now = new Date().toISOString();
@@ -120,6 +124,8 @@ export function createOrder(input: {
     provider: input.provider,
     sessionId: input.sessionId,
     note: input.note,
+    userId: input.userId,
+    userEmail: input.userEmail,
   };
 
   db.orders[order.id] = order;
@@ -179,6 +185,11 @@ export function orderByToken(value: string): Order | undefined {
 
 export function listOrders(): Order[] {
   return Object.values(loadDb().orders).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function listOrdersForUser(userId: string): Order[] {
+  if (!userId) return [];
+  return listOrders().filter((order) => order.userId === userId);
 }
 
 /* -------------------------------- session ------------------------------- */

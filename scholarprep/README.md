@@ -30,7 +30,7 @@ Alat latihan seleksi beasiswa: **nilai esai** seperti panelis dan **simulasi waw
 ## Menjalankan
 
 ```bash
-cd C:\Users\Salsa\scholarprep
+cd C:\AinyaKak\scholarprep
 npm install
 cp .env.example .env.local    # Windows: copy .env.example .env.local
 npm run dev
@@ -54,6 +54,8 @@ npm start           # jalankan hasil build (default port 3000)
 | --- | --- | --- |
 | `GEMINI_API_KEY` | _(kosong)_ | Kosong = mesin penilaian lokal |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Model Gemini yang dipakai |
+| `NEXT_PUBLIC_SUPABASE_URL` | _(kosong)_ | URL project Supabase; kosong = login nonaktif |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | _(kosong)_ | Anon key Supabase (aman di browser) |
 | `SUMOPOD_API_KEY` | _(kosong)_ | API key Sumopod |
 | `SUMOPOD_MERCHANT_ID` | _(kosong)_ | Merchant ID Sumopod |
 | `SUMOPOD_WEBHOOK_SECRET` | _(kosong)_ | Secret HMAC webhook |
@@ -61,6 +63,27 @@ npm start           # jalankan hasil build (default port 3000)
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` | URL publik untuk callback |
 | `ALLOW_PAYMENT_SIMULATION` | `true` | Izinkan simulasi PAID saat Sumopod aktif |
 | `SCHOLARPREP_DATA_DIR` | `./.data` | Lokasi penyimpanan order & sesi (JSON) |
+
+## Login (Supabase Auth)
+
+1. Buat project di https://supabase.com, lalu ambil **Project URL** dan **anon public key** dari *Project Settings → API*.
+2. Isi `.env.local`:
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOi...
+   ```
+3. Di dashboard: *Authentication → URL Configuration*
+   - **Site URL**: `http://localhost:3000` (atau `http://localhost:3100` bila memakai `npm start -- -p 3100`)
+   - **Redirect URLs**: `http://localhost:3000/auth/callback`, `http://localhost:3100/auth/callback`
+4. Opsional Google: *Authentication → Providers → Google*, isi Client ID/Secret dari Google Cloud Console, callback `https://xxxx.supabase.co/auth/v1/callback`.
+5. Restart server. Header menampilkan **Masuk**; setelah login tampil nama + **Keluar**, dan halaman `/akun` memuat riwayat transaksi user.
+
+Alur akses:
+
+- Halaman utama dan 2 pertanyaan pertama wawancara tetap bisa dicoba tanpa akun.
+- Tombol hijau Rp25.000 → `/api/payment/create` menolak (401 `AUTH_REQUIRED`) bila belum login → diarahkan ke `/login?redirect=/`, draf esai/chat dipulihkan dari `localStorage`.
+- Setelah login, `user.id` + `user.email` ikut tersimpan di order; status `PAID` dari webhook Sumopod otomatis menempel ke akun tersebut.
+- Bila env Supabase kosong, login nonaktif dan alur pembayaran lama tetap berjalan seperti sebelumnya.
 
 ## API
 
@@ -91,8 +114,16 @@ components/
   EssayScorer.tsx        form + hasil + paywall blur
   InterviewSim.tsx       setup + chat + rapor
   PaymentModal.tsx       QRIS, polling status, simulasi
+  LoginForm.tsx          email/password + Google OAuth
+  LogoutButton.tsx
   ui.tsx, icons.tsx
+app/
+  login/page.tsx         halaman masuk & daftar
+  akun/page.tsx          riwayat transaksi user
+  auth/callback/route.ts tukar code OAuth → sesi cookie
+middleware.ts            refresh cookie sesi Supabase
 lib/
+  supabase/{client,server,config}.ts  helper auth (null bila env kosong)
   router.ts     klien Gemini API (generateContent) + parsing JSON
   prompts.ts    system/user prompt esai, panelis, rapor
   fallback.ts   mesin heuristik lokal

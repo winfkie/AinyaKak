@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getJson, postJson } from "@/lib/client";
+import { ApiError, getJson, postJson } from "@/lib/client";
 import type { OrderProduct, OrderStatus, OrderView } from "@/lib/types";
 import { PRICE_IDR } from "@/lib/types";
 import { IconAlert, IconCheck, IconLock, IconRefresh, IconX } from "./icons";
@@ -84,7 +84,15 @@ export function PaymentModal({ open, product, sessionId, onClose, onPaid }: Paym
         else if (data.message) setNotice(data.message);
       })
       .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === "AUTH_REQUIRED") {
+          const hash = window.location.hash || "#workspace";
+          const tabQuery = hash === "#wawancara" ? "?upgrade=interview" : hash === "#workspace" ? "?upgrade=essay" : "";
+          const back = `${window.location.pathname}${tabQuery}${hash}`;
+          window.location.href = `/login?redirect=${encodeURIComponent(back)}`;
+          return;
+        }
+        setError(err.message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

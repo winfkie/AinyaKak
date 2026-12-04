@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { postJson } from "@/lib/client";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { SAMPLE_ESSAY } from "@/lib/samples";
 import { ESSAY_TYPES, MIN_ESSAY_CHARS, SCHOLARSHIPS } from "@/lib/types";
 import type { EssayAnalysis, EssayType, Scholarship } from "@/lib/types";
@@ -30,6 +31,8 @@ interface AnalyzeResponse {
   warning?: string;
 }
 
+const ESSAY_DRAFT_KEY = "scholarprep:essay-draft";
+
 const SEVERITY_STYLE: Record<string, string> = {
   tinggi: "bg-red-50 text-red-700 ring-red-200",
   sedang: "bg-amber-50 text-amber-700 ring-amber-200",
@@ -45,8 +48,74 @@ export function EssayScorer() {
   const [analysis, setAnalysis] = useState<EssayAnalysis | null>(null);
   const [analyzedWords, setAnalyzedWords] = useState(0);
   const [unlocked, setUnlocked] = useState(false);
+  const [premium, setPremium] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(ESSAY_DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof draft.text === "string" && draft.text) setText(draft.text);
+      if (typeof draft.scholarship === "string" && SCHOLARSHIPS.includes(draft.scholarship as Scholarship)) {
+        setScholarship(draft.scholarship as Scholarship);
+      }
+      if (typeof draft.essayType === "string" && ESSAY_TYPES.includes(draft.essayType as EssayType)) {
+        setEssayType(draft.essayType as EssayType);
+      }
+      if (draft.analysis && typeof draft.analysis === "object") {
+        setAnalysis(draft.analysis as EssayAnalysis);
+        if (typeof draft.analyzedWords === "number") setAnalyzedWords(draft.analyzedWords);
+        // Status buka dikunci ulang: hanya /api/payment/access yang boleh membukanya.
+        if (new URLSearchParams(window.location.search).get("upgrade") === "essay") {
+          window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+          setPayOpen(true);
+        }
+      }
+    } catch {
+      /* draf rusak: abaikan */
+    }
+  }, []);
+
+  async function loadAccess() {
+    try {
+      const res = await fetch("/api/payment/access", { cache: "no-store" });
+      const data = (await res.json()) as { essay?: boolean };
+      const paid = Boolean(data?.essay);
+      setPremium(paid);
+      setUnlocked(paid);
+    } catch {
+      /* tamu atau jaringan gagal: tetap terkunci */
+      setPremium(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadAccess();
+  }, []);
+
+  // Sesi berubah (mis. keluar akun) harus mencabut akses premium saat itu juga.
+  useEffect(() => {
+    const client = supabaseBrowser();
+    if (!client) return;
+    const { data } = client.auth.onAuthStateChange(() => {
+      void loadAccess();
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!text) return;
+    try {
+      localStorage.setItem(
+        ESSAY_DRAFT_KEY,
+        JSON.stringify({ scholarship, essayType, text, analysis, analyzedWords, unlocked }),
+      );
+    } catch {
+      /* kuota penuh: abaikan */
+    }
+  }, [scholarship, essayType, text, analysis, analyzedWords, unlocked]);
 
   const chars = text.trim().length;
   const wordCount = useMemo(() => (text.trim() ? text.trim().split(/\s+/).length : 0), [text]);
@@ -57,7 +126,7 @@ export function EssayScorer() {
 
     setLoading(true);
     setError(null);
-    setUnlocked(false);
+    setUnlocked(premium);
 
     try {
       const data = await postJson<AnalyzeResponse>("/api/essay/analyze", {

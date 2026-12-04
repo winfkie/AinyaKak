@@ -1,11 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EssayScorer } from "./EssayScorer";
 import { InterviewSim } from "./InterviewSim";
 import { IconFileText, IconMessages } from "./icons";
 
 type TabId = "essay" | "interview";
+
+const HASH_BY_TAB: Record<TabId, string> = { essay: "#workspace", interview: "#wawancara" };
+
+function tabFromHash(): TabId | null {
+  if (typeof window === "undefined") return null;
+  if (window.location.hash === HASH_BY_TAB.interview) return "interview";
+  if (window.location.hash === HASH_BY_TAB.essay) return "essay";
+  return null;
+}
 
 const TABS = [
   {
@@ -28,6 +37,25 @@ export function Workspace() {
   const [tab, setTab] = useState<TabId>("essay");
   const active = TABS.find((item) => item.id === tab) ?? TABS[0];
 
+  useEffect(() => {
+    const fromHash = tabFromHash();
+    if (fromHash) setTab(fromHash);
+    function onHash() {
+      const next = tabFromHash();
+      if (next) setTab(next);
+    }
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function selectTab(next: TabId) {
+    setTab(next);
+    const hash = HASH_BY_TAB[next];
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    }
+  }
+
   return (
     <div id="workspace" className="scroll-mt-24">
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -47,7 +75,7 @@ export function Workspace() {
                 id={`tab-${item.id}`}
                 aria-selected={isActive}
                 aria-controls={`panel-${item.id}`}
-                onClick={() => setTab(item.id)}
+                onClick={() => selectTab(item.id)}
                 className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition sm:justify-start ${
                   isActive
                     ? "bg-gradient-to-b from-[#2749A3] to-[#1B3378] text-white shadow-navy"

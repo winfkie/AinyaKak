@@ -1,4 +1,5 @@
 import { Workspace } from "@/components/Workspace";
+import { LogoutButton } from "@/components/LogoutButton";
 import { ScoreRing } from "@/components/ui";
 import {
   IconArrowRight,
@@ -7,6 +8,7 @@ import {
   IconMessages,
   IconSparkles,
 } from "@/components/icons";
+import { getAuthUser } from "@/lib/supabase/server";
 import { PRICE_IDR } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +29,8 @@ const PREVIEW = [
 
 const price = `Rp${PRICE_IDR.toLocaleString("id-ID")}`;
 
-export default function HomePage() {
+export default async function HomePage() {
+  const user = await getAuthUser();
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-md">
@@ -58,11 +61,31 @@ export default function HomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500 sm:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
               Seleksi 2026
             </span>
+
+            {user ? (
+              <div className="flex items-center gap-2">
+                <a
+                  href="/akun"
+                  className="hidden max-w-[180px] truncate text-[12px] font-medium text-ink transition hover:text-navy sm:block"
+                  title={user.email}
+                >
+                  {user.name}
+                </a>
+                <LogoutButton className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 hover:border-slate-300" />
+              </div>
+            ) : (
+              <a
+                href="/login?redirect=/"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-navy/30 hover:text-navy"
+              >
+                Masuk
+              </a>
+            )}
           </div>
         </div>
       </header>

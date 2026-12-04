@@ -7,6 +7,8 @@ import {
 } from "@/lib/payment";
 import { createOrder, getSession, updateOrder } from "@/lib/store";
 import { buildChargePayload, createQrisCharge, sumopodSettings } from "@/lib/sumopod";
+import { supabaseConfigured } from "@/lib/supabase/config";
+import { getAuthUser } from "@/lib/supabase/server";
 import { PRICE_IDR } from "@/lib/types";
 import type { OrderProduct } from "@/lib/types";
 
@@ -28,6 +30,18 @@ export async function POST(request: Request) {
 
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
 
+  const user = await getAuthUser();
+  if (supabaseConfigured() && !user) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "AUTH_REQUIRED",
+        error: "Masuk ke akunmu dulu supaya akses premium tersimpan.",
+      },
+      { status: 401 },
+    );
+  }
+
   if (product === "interview") {
     if (!sessionId) {
       return NextResponse.json({ error: "sessionId wajib untuk produk interview." }, { status: 400 });
@@ -47,6 +61,8 @@ export async function POST(request: Request) {
     amount: PRICE_IDR,
     sessionId: product === "interview" ? sessionId : undefined,
     provider: settings.configured ? "sumopod" : "unconfigured",
+    userId: user?.id,
+    userEmail: user?.email,
   });
 
   const payload = buildChargePayload(order, settings);

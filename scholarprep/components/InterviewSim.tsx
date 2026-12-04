@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { postJson } from "@/lib/client";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { SAMPLE_BACKGROUND, SAMPLE_MAJOR } from "@/lib/samples";
 import { SCHOLARSHIPS, TOTAL_INTERVIEW_QUESTIONS } from "@/lib/types";
 import type {
@@ -44,6 +45,8 @@ interface ChatResponse {
 
 type Message = { role: "panelist" | "candidate"; content: string };
 
+const INTERVIEW_DRAFT_KEY = "scholarprep:interview-draft";
+
 export function InterviewSim() {
   const [phase, setPhase] = useState<"setup" | "chat">("setup");
   const [scholarship, setScholarship] = useState<Scholarship>("LPDP");
@@ -62,9 +65,105 @@ export function InterviewSim() {
   const [unlockToken, setUnlockToken] = useState<string | undefined>(undefined);
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [autoPay, setAutoPay] = useState(false);
+  // Akses premium hanya boleh datang dari server (sesi login + order PAID).
+  const [premium, setPremium] = useState(false);
+  const [accessChecked, setAccessChecked] = useState(false);
   const [engine, setEngine] = useState<"router" | "fallback">("fallback");
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(INTERVIEW_DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof draft.major === "string") setMajor(draft.major);
+      if (typeof draft.background === "string") setBackground(draft.background);
+      if (typeof draft.scholarship === "string" && SCHOLARSHIPS.includes(draft.scholarship as Scholarship)) {
+        setScholarship(draft.scholarship as Scholarship);
+      }
+      const saved = draft.session as InterviewSessionView | undefined;
+      if (saved && typeof saved.id === "string") {
+        setSession(saved);
+        if (Array.isArray(draft.messages)) setMessages(draft.messages as Message[]);
+        // Kunci dihitung ulang dari data sesi, bukan dari flag draf.
+        if (saved.locked || (!saved.unlocked && saved.questionsAsked >= saved.freeQuestions)) {
+          setLocked(true);
+        }
+        if (draft.report && typeof draft.report === "object") setReport(draft.report as InterviewReport);
+        if (draft.engine === "router" || draft.engine === "fallback") setEngine(draft.engine);
+        setPhase("chat");
+      }
+    } catch {
+      /* draf rusak: abaikan */
+    }
+  }, []);
+
+  async function loadAccess() {
+    let sessionId: string | undefined;
+    try {
+      const raw = localStorage.getItem(INTERVIEW_DRAFT_KEY);
+      const saved = raw ? (JSON.parse(raw) as { session?: InterviewSessionView }).session : undefined;
+      sessionId = saved?.id;
+    } catch {
+      sessionId = undefined;
+    }
+
+    const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
+    try {
+      const res = await fetch(`/api/payment/access${query}`, { cache: "no-store" });
+      const data = (await res.json()) as { interview?: boolean; interviewToken?: string | null };
+      if (!data?.interview) {
+        setPremium(false);
+        return;
+      }
+      setPremium(true);
+      if (data.interviewToken) setUnlockToken(data.interviewToken);
+      setLocked(false);
+    } catch {
+      /* tamu atau jaringan gagal: kunci tetap berlaku */
+      setPremium(false);
+    } finally {
+      setAccessChecked(true);
+    }
+  }
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("upgrade") === "interview") {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+      setAutoPay(true);
+    }
+    void loadAccess();
+  }, []);
+
+  // Sesi berubah (mis. keluar akun) harus mencabut akses premium saat itu juga.
+  useEffect(() => {
+    const client = supabaseBrowser();
+    if (!client) return;
+    const { data } = client.auth.onAuthStateChange(() => {
+      void loadAccess();
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!autoPay || !session || !accessChecked) return;
+    setAutoPay(false);
+    if (!premium) setPayOpen(true);
+  }, [autoPay, session, accessChecked, premium]);
+
+  useEffect(() => {
+    if (!session) return;
+    try {
+      localStorage.setItem(
+        INTERVIEW_DRAFT_KEY,
+        JSON.stringify({ scholarship, major, background, session, messages, locked, unlockToken, report, engine }),
+      );
+    } catch {
+      /* kuota penuh: abaikan */
+    }
+  }, [scholarship, major, background, session, messages, locked, unlockToken, report, engine]);
 
   const answered = session?.questionsAsked ?? 0;
   const canStart = major.trim().length >= 3 && background.trim().length >= 30;
@@ -86,6 +185,7 @@ export function InterviewSim() {
     setWarning(null);
     setReport(null);
     setLocked(false);
+    setPremium(false);
     setPendingAnswer(null);
     setUnlockToken(undefined);
 
@@ -153,6 +253,7 @@ export function InterviewSim() {
   }
 
   function handlePaid(token: string) {
+    setPremium(true);
     setUnlockToken(token);
     setLocked(false);
     setPayOpen(false);
@@ -459,23 +560,27 @@ export function InterviewSim() {
             </div>
           ) : null}
 
-          {report ? (
+          {report && premium ? (
             <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald/20 bg-emerald/[0.06] px-3 py-2.5 text-[12px] font-semibold text-emerald">
               <IconCheck className="h-4 w-4" /> Wawancara selesai — laporan penilaian tersedia di samping.
             </div>
           ) : null}
         </div>
 
-        {warning && !report ? (
+        {warning && !(report && premium) ? (
           <p className="mx-4 mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 sm:mx-5">
             {warning}
           </p>
         ) : null}
 
         <div className="border-t border-slate-100 bg-white px-4 py-3 sm:px-5">
-          {report ? (
+          {report && premium ? (
             <button type="button" onClick={reset} className="btn-ghost w-full">
               Mulai sesi wawancara baru
+            </button>
+          ) : report ? (
+            <button type="button" onClick={() => setPayOpen(true)} className="btn-primary w-full">
+              Buka laporan penilaian — Rp25.000
             </button>
           ) : (
             <>
@@ -517,7 +622,7 @@ export function InterviewSim() {
 
       {/* ------------------------------ report ----------------------------- */}
       <aside className="space-y-4">
-        {report ? (
+        {report && premium ? (
           <div className="card animate-fade-up p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
