@@ -94,14 +94,14 @@ export async function fetchMe(token) {
 
   let detail = {};
   try {
-    detail = await graph(`/${igUserId}`, { token, params: { fields: "account_type,name,username" } });
+    detail = await graph(`/${igUserId}`, { token, params: { fields: "name,username" } });
   } catch {
-    // Field tambahan tidak tersedia untuk sebagian akun; id + username cukup.
+    // Field dasar cukup; account_type tidak tersedia pada node IG user di Graph v27.
   }
   return {
     igUserId,
     username: detail.username || found.username || "",
-    accountType: detail.account_type || "",
+    accountType: "",
     name: detail.name || "",
     clientBusinessId: String(me.client_business_id || ""),
     raw: { me, accounts },
@@ -118,6 +118,18 @@ export async function createVideoContainer(token, igUserId, { videoUrl, caption,
       caption: caption || "",
       cover_url: coverUrl || undefined,
       share_to_feed: shareToFeed ? "true" : "false",
+    },
+  });
+}
+
+export async function createImageContainer(token, igUserId, { imageUrl, caption }) {
+  return graph(`/${igUserId}/media`, {
+    method: "POST",
+    token,
+    form: {
+      media_type: "IMAGE",
+      image_url: imageUrl,
+      caption: caption || "",
     },
   });
 }
@@ -143,3 +155,12 @@ export async function getMedia(token, mediaId) {
     params: { fields: "id,media_type,media_product_type,permalink,thumbnail_url,timestamp,shortcode" },
   });
 }
+
+export async function getContentPublishingLimit(token, igUserId) {
+  return graph(`/${igUserId}/content_publishing_limit`, {
+    token,
+    params: { fields: "config,quota_usage" },
+  });
+}
+
+export { graph };

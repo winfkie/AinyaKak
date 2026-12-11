@@ -18,6 +18,10 @@ Worker memakai **Instagram API dengan Unified Login** (Facebook Login for Busine
 5. Simpan Worker secret: `IG_APP_ID`, `IG_APP_SECRET`, `IG_CONFIG_ID`, `IG_TOKEN_ENC_KEY`.
 6. Untuk akun di luar tester/app owner, app harus Live dan mendapat Advanced Access lewat App Review.
 
+### Profil akun
+
+Foto profil 1080 x 1080 dan teks bio ada di `docs/instagram-profile.txt`. Foto memakai motif grid lapak 3 x 3, bukan lambang resmi. Bio memuat URL website CFD Semarang. Instagram Graph API tidak bisa mengubah foto profil, bio, atau Links, jadi pemasangannya manual di aplikasi Instagram.
+
 ## 2. Endpoint Worker (fondasi)
 
 Semua endpoint butuh header `x-admin-pin` kecuali callback OAuth.
@@ -28,7 +32,7 @@ Semua endpoint butuh header `x-admin-pin` kecuali callback OAuth.
 | GET | `/api/admin/instagram/callback` | Tukar code→BISU token, ambil IG user ID, simpan terenkripsi |
 | GET | `/api/admin/instagram/status` | Status akun terhubung + config + 20 job terakhir |
 | POST | `/api/admin/instagram/disconnect` | Hapus akun/token dari D1 |
-| POST | `/api/admin/instagram/publish` | Buat container Reels, polling, publish |
+| POST | `/api/admin/instagram/publish` | Buat container Reels atau image, polling, publish |
 | GET | `/api/admin/instagram/jobs?code=IGJ-...` | Detail/refresh status job |
 | POST | `/api/admin/instagram/jobs/publish` | Publish container yang sudah FINISHED |
 
@@ -40,6 +44,16 @@ curl -X POST https://cfdsemarang.aidanrn06.workers.dev/api/admin/instagram/publi
   -H "x-admin-pin: <PIN>" \
   -d '{"video_url":"https://public.example.com/video.mp4","caption":"CFD Semarang minggu ini!","media_type":"REELS","share_to_feed":true}'
 ```
+
+### Contoh publish gambar
+
+```bash
+node media/scripts/publish_instagram_image.mjs \
+  "https://cfdsemarang.aidanrn06.workers.dev/assets/instagram-profile.jpg" \
+  "Caption postingan logo CFD Semarang"
+```
+
+Skrip membaca `ADMIN_PIN` dari environment atau `.dev.vars`, lalu mengirim `image_url` dengan `media_type: IMAGE`. Kolom `video_url` di `ig_media_jobs` dipakai sebagai penyimpan URL media generik.
 
 ## 3. Pipeline video
 

@@ -5,16 +5,17 @@ setiap Minggu pagi ± 06.00–10.00 WIB di koridor Simpang Lima — Jl. Pemuda �
 (dan Jl. Pahlawan / Kota Lama).
 
 Pengunjung memilih minggu dari kalender Minggu, klik lapak kosong di peta interaktif
-zona A–D, isi data singkat (tanpa login), lalu membayar QRIS lewat Midtrans.
-E-tiket dengan QR terbit otomatis setelah pembayaran terverifikasi.
+zona A–D, isi data singkat (tanpa login), lalu membayar QRIS lewat **Sumo Pod Managed
+Payment (Sandbox)**. E-tiket dengan QR terbit otomatis setelah pembayaran terverifikasi.
 
 ## Status
 
 - **M1** — situs statis, booking demo di localStorage.
-- **M2 (sekarang)** — API Cloudflare Workers + D1 + Midtrans Snap (sandbox):
-  ketersediaan lapak dari server, booking pending, webhook pembayaran, panel admin
-  dengan data nyata dan aksi ubah status.
-- **M3** — login admin nyata, harga per zona, domain produksi, Midtrans production.
+- **M2** — API Cloudflare Workers + D1 + Midtrans Snap; sebagian booking legacy masih aktif.
+- **M2.1 (sekarang)** — QRIS diubah ke Sumo Pod Managed Payment **Sandbox**;
+  webhook Svix/token, audit event, fallback transfer manual, dan panel admin diperbarui.
+- **M3** — login admin nyata, harga per zona, dan cutover Live **hanya setelah KYC
+  serta persetujuan eksplisit**.
 
 ## Fitur
 
@@ -23,8 +24,10 @@ E-tiket dengan QR terbit otomatis setelah pembayaran terverifikasi.
 - **Ketersediaan real-time** dari database (semua perangkat melihat status yang sama).
 - **Kalender Minggu** — hanya hari Minggu, navigasi bulan, otomatis maju saat Minggu lewat.
 - **Jendela pemesanan:** buka Senin 00.00, tutup **Sabtu 18.00 WIB** (dicek di server).
-- **Pembayaran QRIS** lewat Midtrans Snap; status "lunas" hanya dari webhook
-  terverifikasi (signature SHA-512) atau aksi admin.
+- **Pembayaran QRIS** lewat Sumo Pod Managed Payment; fee `0,7% + Rp300` ditanggung
+  pelanggan. QRIS gagal otomatis fallback ke transfer manual + WhatsApp admin.
+- **Webhook terverifikasi** (Svix HMAC atau `X-Webhook-Token`) dengan audit
+  `payment_events` dan dedupe `event_id`; status "lunas" hanya dari webhook atau admin.
 - **E-tiket QR** — `ticket.html?code=…`, status menunggu/lunas/batal, tombol bayar ulang.
 - **Panel admin** — statistik, filter, pencarian, CSV, dan aksi *tandai lunas / batalkan*.
 - **Tombol WhatsApp melayang** ke admin (pesan terisi otomatis per konteks lapak).
@@ -33,7 +36,9 @@ E-tiket dengan QR terbit otomatis setelah pembayaran terverifikasi.
 
 ```
 src/
-  index.js             API Worker: booking, Midtrans, admin, Instagram API
+  index.js             API Worker: booking, Sumo Pod, Midtrans legacy, admin, Instagram
+  payment/
+    sumopod.js         helper create payment, verifikasi webhook, normalisasi event
   social/
     crypto.js          enkripsi token Instagram (AES-GCM) untuk D1
     instagram.js       helper OAuth/container/status/publish Graph API
@@ -47,11 +52,13 @@ public/                situs (static assets)
   js/app.js            peta + booking (fetch API)
   js/admin.js          panel admin (fetch API + PIN server)
   assets/              lambang kota (SVG)
-db/schema.sql          skema D1 (bookings, zone_prices, ig_accounts, ig_media_jobs)
+db/schema.sql          skema D1 (bookings, payment_events, zone_prices, ig_accounts, ig_media_jobs)
+db/migrations/         migrasi inkremental (003_sumopod_payment.sql)
 media/
   remotion/            scaffold Remotion
   scripts/             ElevenLabs + FFmpeg + publish helper
 docs/
+  payment-sumopod.md     setup Sandbox, webhook, fee, fallback, checklist Live
   instagram-content-pipeline.md  setup akun IG, endpoint, alur Flow/Veo→publish
 cloudflare.config.ts   konfigurasi Worker: binding D1, secrets, routing /api/*
 wrangler.config.ts     build settings bundler Wrangler (direktori aset)
@@ -63,9 +70,13 @@ wrangler.jsonc         dipakai hanya untuk perintah D1 lokal (`wrangler d1 execu
 | Method | Path | Keterangan |
 |---|---|---|
 | GET | `/api/status?date=YYYY-MM-DD` | Peta ketersediaan lapak (`taken`) + harga |
-| POST | `/api/book` | Buat booking `{date, spot, name, type, wa}` → Snap |
+| POST | `/api/book` | Buat booking `{date, spot, name, type, wa}` → link QRIS Sumo Pod / fallback |
 | GET | `/api/booking?code=…` | Detail tiket (dipakai halaman tiket) |
-| POST | `/api/midtrans/webhook` | Notifikasi pembayaran (signature diverifikasi) |
+| GET | `/api/payment/config` | Mode gateway, fee, dan status fee customer (publik, tanpa secret) |
+| POST | `/api/sumopod/webhook` | Notifikasi Sumo Pod (Svix/token diverifikasi) |
+| GET | `/api/admin/payment/status` | Status gateway (header `x-admin-pin`) |
+| GET | `/api/admin/payment/events` | Audit webhook terakhir (header `x-admin-pin`) |
+| POST | `/api/midtrans/webhook` | Webhook Midtrans legacy (signature diverifikasi) |
 | GET | `/api/admin/bookings` | Daftar semua booking (header `x-admin-pin`) |
 | POST | `/api/admin/update` | Ubah status `{code, status}` (header `x-admin-pin`) |
 | GET | `/api/admin/instagram/auth/start` | URL OAuth Instagram (header `x-admin-pin`) |
@@ -84,12 +95,9 @@ npm run schema:local      # terapkan skema ke D1 lokal (.cloudflare/state)
 npm run dev               # cf dev → http://127.0.0.1:8788
 ```
 
-Rahasia untuk lokal disimpan di **`.dev.vars`** (tidak di-commit — lihat `.dev.vars.example`):
-
-```
-MIDTRANS_SERVER_KEY=Mid-server-...
-ADMIN_PIN=PIN-rahasia-anda
-```
+Rahasia lokal lama (Midtrans/admin) ada di **`.dev.vars`** (tidak di-commit).
+**Secret Sumo Pod tidak boleh ditaruh di `.dev.vars`, file publik, `media/.env`,
+atau git** — gunakan Worker secret seperti di bawah ini.
 
 ## Men-deploy
 
@@ -97,22 +105,26 @@ ADMIN_PIN=PIN-rahasia-anda
 cf deploy                 # build + upload Worker, aset, binding
 ```
 
-Rahasia di produksi disimpan sebagai Worker secret (bukan di file):
+Rahasia di produksi disimpan sebagai Worker secret (bukan di file). Untuk secret
+Sumo Pod, pakai `npx wrangler secret put <NAME> --name cfdsemarang` dan masukkan
+nilainya langsung di prompt; jangan menuliskan nilainya di chat, file, atau argumen
+perintah:
 
-```bash
-cf workers secrets update MIDTRANS_SERVER_KEY --text "Mid-server-..."
-cf workers secrets update ADMIN_PIN --text "PIN-baru-anda"
-cf workers secrets update IG_APP_ID --type secret_text --text "<app-id>"
-cf workers secrets update IG_APP_SECRET --type secret_text --text "<app-secret>"
-cf workers secrets update IG_CONFIG_ID --type secret_text --text "<config-id>"
-cf workers secrets update IG_TOKEN_ENC_KEY --type secret_text --text "<random-long-string>"
+```text
+SUMOPOD_API_KEY
+SUMOPOD_WEBHOOK_SECRET
+SUMOPOD_WEBHOOK_TOKEN
 ```
 
-Setelah deploy, atur **Payment Notification URL** di dashboard Midtrans ke:
+Detail lengkap ada di [docs/payment-sumopod.md](docs/payment-sumopod.md).
+
+Webhook Sumo Pod Sandbox sudah di-set ke:
 
 ```
-https://cfdsemarang.aidanrn06.workers.dev/api/midtrans/webhook
+https://cfdsemarang.aidanrn06.workers.dev/api/sumopod/webhook
 ```
+
+Endpoint Midtrans legacy tetap dipertahankan sampai cutover disetujui.
 
 ## Database (Cloudflare D1)
 
@@ -129,15 +141,16 @@ Akses: dashboard Cloudflare → *Storage & Databases* → *D1 SQL*, atau
 cf d1 query bb25fcac-c911-4f73-aaff-101b7ad68222 --sql "SELECT * FROM bookings"
 ```
 
-Tabel: `bookings` (unik per `spot_code + event_date`) dan `zone_prices`.
+Tabel: `bookings` (unik per `spot_code + event_date`), `payment_events`,
+`zone_prices`, dan tabel Instagram.
 
 ### Upgrade skema pada database lama
 
-`CREATE TABLE IF NOT EXISTS` tidak menambah kolom ke tabel yang sudah ada. Kalau
-database dibuat sebelum kolom `snap_url` ada, jalankan sekali:
+`CREATE TABLE IF NOT EXISTS` tidak menambah kolom ke tabel yang sudah ada.
+Migrasi Sumo Pod sudah diapply ke database remote lewat:
 
 ```bash
-cf d1 query bb25fcac-c911-4f73-aaff-101b7ad68222 --sql "ALTER TABLE bookings ADD COLUMN snap_url TEXT"
+npx wrangler d1 execute cfdsemarang-db --remote --file=db/migrations/003_sumopod_payment.sql
 ```
 
 ## Panel Admin
@@ -145,17 +158,20 @@ cf d1 query bb25fcac-c911-4f73-aaff-101b7ad68222 --sql "ALTER TABLE bookings ADD
 Buka `/admin.html` (tautan kecil juga ada di footer situs). Masukkan **PIN admin** —
 PIN diverifikasi di server lewat secret `ADMIN_PIN`, bukan di file publik.
 
-- **Statistik:** total pemesanan, lunas, menunggu bayar, dana masuk.
-- **Filter:** Minggu, jenis usaha, status bayar, pencarian bebas.
-- **Tabel:** kode, lapak, nama, jenis usaha, WhatsApp, biaya, status, waktu pesan.
+- **Statistik:** total pemesanan, lunas, menunggu bayar, dana masuk (net), jumlah
+  QRIS Sumo Pod, transfer manual, dan webhook tercatat.
+- **Filter:** Minggu, jenis usaha, status bayar, gateway, pencarian bebas.
+- **Tabel:** kode, lapak, nama, jenis usaha, WhatsApp, biaya, gateway, payment ID,
+  link bayar, webhook terakhir, status, waktu pesan.
+- **Aktivitas webhook:** daftar event terakhir dan status verifikasi.
 - **Aksi:** *Tandai lunas* / *Batalkan* (tercatat di server).
 - **CSV** hasil filter (pemisah `;`, UTF-8 BOM).
 
 ## Roadmap
 
-- **M2 (sekarang)** — API + D1 + Midtrans sandbox, panel admin berbasis server.
-- **M3** — login admin (hash + sesi), harga per zona yang bisa diedit, domain produksi,
-  Midtrans production + NPWP.
+- **M2/M2.1 (sekarang)** — API + D1 + Sumo Pod Sandbox, fallback manual, panel admin server.
+- **M3 (menunggu persetujuan)** — KYC Live Sumo Pod, secret Live, webhook Live,
+  login admin (hash + sesi), harga per zona yang bisa diedit, domain produksi.
 
 ## Instagram & Pipeline Konten (fondasi)
 
@@ -167,16 +183,13 @@ Lihat [docs/instagram-content-pipeline.md](docs/instagram-content-pipeline.md) u
 
 ## TODO sebelum publik
 
-- [ ] Ganti `MIDTRANS_SERVER_KEY` dengan server key sandbox yang valid
-      (key saat ini ditolak Midtrans dengan `401 Unauthorized`).
-- [ ] Atur Payment Notification URL di dashboard Midtrans.
+- [x] Sumo Pod Sandbox project, webhook, redirect URLs, dan fee customer aktif.
+- [x] Secret Sandbox di-upload sebagai Worker secret (tanpa nilai di file/git).
+- [ ] Debug end-to-end Sandbox: create payment, webhook paid, replay, fallback transfer.
 - [ ] Ganti `ADMIN_PIN` sebelum situs dipakai publik.
-- [ ] Aktifkan QRIS di akun Midtrans (butuh NPWP) atau pakai fallback manual
-      (`ALLOW_MANUAL_FALLBACK=true` di `cloudflare.config.ts`).
 - [ ] Konfirmasi jadwal/jam CFD terbaru dari PPID Kota Semarang.
-- [ ] Siapkan akun Instagram Professional, Meta app + Unified Login configuration,
-      lalu isi `IG_APP_ID/IG_APP_SECRET/IG_CONFIG_ID/IG_TOKEN_ENC_KEY`.
-- [ ] Set redirect URI ke `/api/admin/instagram/callback` dan terima undangan Instagram Tester.
+- [ ] **Minta persetujuan** sebelum KYC Live, secret Live, dan `SUMOPOD_MODE=live`.
+- [ ] Putuskan cutover endpoint Midtrans legacy setelah booking lama selesai.
 
 ## Kredit & legal
 

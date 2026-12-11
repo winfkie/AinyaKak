@@ -1,0 +1,28 @@
+Profil Instagram @cfdsemarang_project
+
+Nama tampilan: CFD Semarang
+
+Foto profil:
+- File: media/out/instagram-profile.jpg
+- Salinan aset statis: public/assets/instagram-profile.jpg
+- Ukuran: 1080 x 1080 piksel
+- Konsep: grid lapak 3 x 3 dengan satu kotak hijau sebagai lapak tersedia. Teks CFD dan SEMARANG berada di pita #111 bingkai kuning di dalam lingkaran merah, supaya tidak menimpa grid. Tidak memakai lambang resmi atau aset berhak cipta lain.
+- Kontras teks: CFD putih di atas #111 = 18,88:1. SEMARANG kuning di atas #111 = 13,45:1. Keduanya di atas ambang WCAG AA untuk teks normal.
+
+Bio, 136 karakter:
+Booking lapak CFD Semarang tanpa login. Lihat lapak kosong, pilih Minggu, bayar QRIS/transfer. https://cfdsemarang.aidanrn06.workers.dev
+
+Links:
+- Label: Booking lapak Minggu
+- URL: https://cfdsemarang.aidanrn06.workers.dev
+
+Status pemasangan:
+Foto profil dan bio sudah disimpan lewat halaman Instagram web pada 2026-11-30. Foto versi kontras tinggi sudah diunggah ulang dan URL CDN berubah lagi dari versi pertama. Halaman profil publik menampilkan bio di atas dan bukan foto profil default. Caption Reel storytelling juga sudah terpasang di postingan.
+
+Logo versi kontras tinggi juga sudah dipublish sebagai postingan feed:
+https://www.instagram.com/p/DgXdT9FGVZe/
+Job: IGJ-MX39WTJ6-QDOP
+Media: 18038163053890579
+
+Catatan pemasangan:
+Instagram Graph API tidak menyediakan endpoint untuk mengganti foto profil, bio, atau Links. Bio di web sudah memuat URL lengkap. Kolom Links yang bisa diketuk hanya bisa diubah dari aplikasi Instagram di ponsel.
