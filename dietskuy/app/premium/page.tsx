@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { IkonCentang, IkonKilau, IkonPanah } from "@/components/icons";
+import { TombolBayar } from "@/components/tombol-bayar";
 
 export const metadata: Metadata = {
   title: "Premium",
@@ -53,17 +54,7 @@ export default function HalamanPremium() {
             ))}
           </ul>
 
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            className="mt-6 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border-2 border-tinta/20 bg-tinta/10 px-5 py-3.5 text-[15px] font-bold text-tinta/40"
-          >
-            Segera hadir
-          </button>
-          <p className="mt-2 text-center text-[11.5px] leading-snug text-tinta/45">
-            Pembayaran belum aktif. Nanti bisa langsung dari halaman ini.
-          </p>
+          <TombolBayar />
 
           <div className="mt-6 flex items-center justify-between gap-3 border-t border-garis pt-4">
             <Link

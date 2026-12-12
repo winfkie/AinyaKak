@@ -33,5 +33,9 @@ export default async function proxy(permintaan: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|fonts/|.*\\.(?:svg|png|jpg|jpeg|webp|ico|woff2?)$).*)"],
+  // /api/webhooks dikecualikan: webhook pembayaran harus sampai apa adanya,
+  // tanpa refresh sesi, redirect, atau sentuhan cookie.
+  matcher: [
+    "/((?!_next/static|_next/image|api/webhooks|fonts/|.*\\.(?:svg|png|jpg|jpeg|webp|ico|woff2?)$).*)",
+  ],
 };
