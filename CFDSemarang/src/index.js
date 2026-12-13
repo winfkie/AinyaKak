@@ -1,9 +1,11 @@
-/* CFDSemarang — API Worker (M2+social foundation).
- * Pemesanan lapak + pembayaran QRIS lewat Midtrans Snap.
+/* CFDSemarang — API Worker (M2.1 + social foundation).
+ * Pemesanan lapak + pembayaran QRIS lewat Sumo Pod Managed Payment (Sandbox).
  * Fondasi Instagram Graph API: OAuth akun profesional, simpan token terenkripsi
  * di D1, buat container Reels, cek status, publish. Hanya /api/* masuk sini.
  *
- * Status booking hanya berubah lewat webhook Midtrans terverifikasi atau aksi admin.
+ * Status booking hanya berubah lewat webhook payment terverifikasi atau aksi admin.
+ * QRIS diproses Sumo Pod Managed Payment; endpoint Midtrans lama dipertahankan
+ * sampai booking legacy selesai.
  */
 
 import { encryptToken, decryptToken } from "./social/crypto.js";
@@ -13,10 +15,18 @@ import {
   exchangeCodeForToken,
   fetchMe,
   createVideoContainer,
+  createImageContainer,
   getContainerStatus,
   publishContainer,
   getMedia,
 } from "./social/instagram.js";
+import {
+  createDokuPayment,
+  verifyDokuWebhook,
+  normalizeDokuEvent,
+  dokuMode,
+  dokuBase,
+} from "./payment/doku.js";
 
 const WIB_OFFSET = 7 * 3600 * 1000;
 const DAY = 86400 * 1000;
@@ -218,17 +228,18 @@ function htmlPage(title, body) {
 async function getStatus(url, env) {
   const date = url.searchParams.get("date") || "";
   if (!validDate(date)) return fail("Tanggal tidak valid");
+  const currentDateWIB = wibIso();
   const { results } = await env.DB.prepare(
-    "SELECT spot_code, status FROM bookings WHERE event_date = ? AND status IN ('pending','paid')"
+    "SELECT spot_code, status, code FROM bookings WHERE event_date = ? AND status IN ('pending','paid')"
   )
     .bind(date)
     .all();
   const taken = {};
   (results || []).forEach((r) => {
     // 'paid' menang atas 'pending' bila ada baris ganda (tidak seharusnya).
-    if (r.status === "paid" || !taken[r.spot_code]) taken[r.spot_code] = r.status;
+    if (r.status === "paid" || !taken[r.spot_code]) taken[r.spot_code] = { status: r.status, code: r.code || "" };
   });
-  return json({ ok: true, date, price: await priceFor(env, "A-W01"), taken });
+  return json({ ok: true, date, price: await priceFor(env, "A-W01"), taken, currentDateWIB });
 }
 
 async function getBooking(url, env) {
@@ -236,7 +247,9 @@ async function getBooking(url, env) {
   if (!code) return fail("Kode booking wajib diisi");
   const row = await env.DB.prepare(
     `SELECT code, spot_code, event_date, name, business_type, wa_number, amount_idr,
-            status, payment_method, payment_ref, snap_url, paid_at, created_at
+            status, payment_method, payment_ref, snap_url, payment_provider, payment_url,
+            payment_id, payment_fee_idr, payment_net_idr, customer_total_idr,
+            payment_status, last_webhook_event_id, last_webhook_at, paid_at, created_at
        FROM bookings WHERE code = ?`
   )
     .bind(code)
@@ -281,29 +294,65 @@ async function createBooking(request, env) {
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = makeCode(spot);
-    let snap = { error: null, token: null, redirect_url: "" };
     let qrisError = null;
     let effectiveMethod = paymentMethod;
+    let provider = "manual";
+    let paymentRef = `MANUAL-${code}`;
+    let paymentUrl = "";
+    let paymentId = "";
+    let qrCodeUrl = "";
+    let expiresAt = null;
+    let fee = 0;
+    let net = amount;
+    let customerTotal = amount;
+    let apiStatus = "pending";
 
     if (paymentMethod === "qris") {
-      snap = await createSnap(env, { code, spot_code: spot, event_date: date, amount_idr: amount, name, wa_number: wa }, origin);
-      if (snap.error) {
-        qrisError = snap.error;
-        // Fallback otomatis ke transfer manual agar booking tetap bisa dibuat.
+      try {
+        // Fee layanan ditanggung pelanggan: 0,7% + Rp300 (sama seperti sebelumnya).
+        const serviceFee = Math.round(amount * 0.007) + 300;
+        const payment = await createDokuPayment(env, {
+          orderId: code,
+          amount: amount + serviceFee,
+          successUrl: `${origin}/ticket.html?code=${encodeURIComponent(code)}&date=${encodeURIComponent(date)}`,
+          cancelUrl: `${origin}/index.html?code=${encodeURIComponent(code)}#cek-pesanan`,
+        });
+        effectiveMethod = "qris";
+        provider = "doku";
+        paymentRef = code;
+        paymentUrl = payment.paymentUrl;
+        paymentId = payment.paymentId;
+        qrCodeUrl = payment.qrCodeUrl;
+        expiresAt = payment.expiresAt;
+        fee = serviceFee;
+        net = amount;
+        customerTotal = amount + serviceFee;
+        apiStatus = payment.status || "pending";
+      } catch (e) {
+        qrisError = String(e && e.message ? e.message : e).slice(0, 200);
+        if (env.ALLOW_MANUAL_FALLBACK !== "true") {
+          return fail("QRIS gagal: " + qrisError, 502);
+        }
         effectiveMethod = "transfer";
-        snap = { error: null, token: null, redirect_url: "" };
+        provider = "manual";
+        paymentRef = `MANUAL-${code}`;
       }
     }
-
-    const paymentRef = effectiveMethod === "qris" ? code : `MANUAL-${code}`;
 
     try {
       await env.DB.prepare(
         `INSERT INTO bookings
-           (code, spot_code, event_date, name, business_type, wa_number, amount_idr, status, payment_method, payment_ref, snap_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
+           (code, spot_code, event_date, name, business_type, wa_number, amount_idr, status,
+            payment_method, payment_ref, snap_url, payment_provider, payment_url, payment_id,
+            payment_fee_idr, payment_net_idr, customer_total_idr, payment_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-        .bind(code, spot, date, name, type, wa, amount, effectiveMethod, paymentRef, (snap && snap.redirect_url) || "")
+        .bind(
+          code, spot, date, name, type, wa, amount,
+          effectiveMethod, paymentRef, paymentUrl,
+          provider, paymentUrl, paymentId,
+          fee, net, customerTotal, apiStatus
+        )
         .run();
     } catch (e) {
       const msg = String(e && e.message);
@@ -325,11 +374,29 @@ async function createBooking(request, env) {
       date,
       spot,
       amount,
+      amount_idr: amount,
+      customer_total_idr: customerTotal,
+      fee_idr: fee,
       payment_method: effectiveMethod,
+      payment_provider: provider,
+      payment_ref: paymentRef,
       requested_payment_method: paymentMethod,
       qris_fallback: Boolean(qrisError),
       qris_error: qrisError || "",
-      snap: snap.redirect_url ? { token: snap.token, redirect_url: snap.redirect_url } : null,
+      payment: paymentUrl
+        ? {
+            payment_id: paymentId,
+            payment_url: paymentUrl,
+            qr_code_url: qrCodeUrl,
+            expires_at: expiresAt,
+            fee_idr: fee,
+            net_amount_idr: net,
+            customer_total_idr: customerTotal,
+            status: apiStatus,
+          }
+        : null,
+      // Kompatibilitas sementara untuk halaman lama.
+      snap: paymentUrl ? { token: paymentId, redirect_url: paymentUrl } : null,
     });
   }
   return fail("Gagal membuat kode booking, coba lagi", 500);
@@ -382,11 +449,159 @@ async function webhook(request, env) {
   return json({ ok: true, status });
 }
 
+/* ---------- DOKU ---------- */
+async function dokuWebhook(request, env) {
+  const raw = await request.text();
+  let verified;
+  try {
+    verified = await verifyDokuWebhook(request, env, raw);
+  } catch (e) {
+    return fail(String(e && e.message ? e.message : e), 401);
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return fail("Body JSON tidak valid");
+  }
+  const event = normalizeDokuEvent(payload);
+  if (!event.eventId && verified.eventId) event.eventId = verified.eventId;
+  if (/test/i.test(event.eventType)) return json({ ok: true, ignored: "test" });
+  if (!event.orderId) return fail("order_id tidak ditemukan");
+  if (!event.status) return json({ ok: true, ignored: event.statusRaw || event.eventType });
+
+  const row = await env.DB.prepare(
+    `SELECT code, amount_idr, status, payment_fee_idr, payment_net_idr, customer_total_idr
+       FROM bookings WHERE code = ?`
+  )
+    .bind(event.orderId)
+    .first();
+  if (!row) return fail("Order tidak dikenal", 404);
+
+  // Webhook bisa membawa nominal sewa atau total setelah fee. Keduanya sah.
+  const expected = new Set([Number(row.amount_idr)]);
+  if (row.customer_total_idr) expected.add(Number(row.customer_total_idr));
+  if (event.amount && !expected.has(event.amount)) return fail("Nominal tidak cocok", 409);
+
+  if (event.eventId) {
+    const seen = await env.DB.prepare("SELECT 1 AS x FROM payment_events WHERE event_id = ?")
+      .bind(event.eventId)
+      .first();
+    if (seen) return json({ ok: true, duplicate: true });
+  }
+
+  try {
+    await env.DB.prepare(
+      `INSERT INTO payment_events
+         (event_id, event_type, order_id, payment_id, status, verified, payload_json)
+       VALUES (?, ?, ?, ?, ?, 1, ?)`
+    )
+      .bind(
+        event.eventId || null,
+        event.eventType || null,
+        event.orderId,
+        event.paymentId || null,
+        event.statusRaw || null,
+        JSON.stringify(payload)
+      )
+      .run();
+  } catch (e) {
+    if (!/UNIQUE/i.test(String(e && e.message))) return fail("Gagal mencatat event: " + String(e && e.message), 500);
+    return json({ ok: true, duplicate: true });
+  }
+
+  if (event.status === "paid") {
+    await env.DB.prepare(
+      `UPDATE bookings SET status='paid', paid_at=COALESCE(paid_at, datetime('now')),
+              payment_status=?, payment_id=COALESCE(?, payment_id),
+              payment_fee_idr=COALESCE(?, payment_fee_idr),
+              payment_net_idr=COALESCE(?, payment_net_idr),
+              customer_total_idr=CASE
+                WHEN ? IS NULL THEN customer_total_idr
+                WHEN customer_total_idr IS NULL OR ? >= customer_total_idr THEN ?
+                ELSE customer_total_idr END,
+              last_webhook_event_id=?, last_webhook_at=datetime('now')
+       WHERE code=?`
+    )
+      .bind(
+        event.statusRaw || "completed",
+        event.paymentId || null,
+        event.fee || null,
+        event.netAmount || null,
+        event.amount || null,
+        event.amount || null,
+        event.amount || null,
+        event.eventId || null,
+        event.orderId
+      )
+      .run();
+  } else {
+    await env.DB.prepare(
+      `UPDATE bookings SET status=?, payment_status=?, payment_id=COALESCE(?, payment_id),
+              last_webhook_event_id=?, last_webhook_at=datetime('now')
+       WHERE code=? AND status!='paid'`
+    )
+      .bind(event.status, event.statusRaw || event.status, event.paymentId || null, event.eventId || null, event.orderId)
+      .run();
+  }
+
+  return json({ ok: true, status: event.status, verification: verified.method });
+}
+
+function paymentConfig(env) {
+  return json({
+    ok: true,
+    provider: "doku",
+    mode: dokuMode(env),
+    fee_percent: 0.7,
+    fee_fixed_idr: 300,
+    fee_paid_by_customer: true,
+  });
+}
+
+async function adminPaymentStatus(request, env) {
+  if (!adminOk(request, env)) return fail("PIN salah", 401);
+  let mode = "sandbox";
+  let base = "";
+  try {
+    mode = dokuMode(env);
+    base = dokuBase(env);
+  } catch {
+    base = "";
+  }
+  const configured = Boolean(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY);
+  const verification = configured ? "signature" : "none";
+  const last = await env.DB.prepare(
+    "SELECT event_type, status, received_at FROM payment_events ORDER BY received_at DESC, id DESC LIMIT 1"
+  ).first();
+  return json({
+    ok: true,
+    provider: "doku",
+    mode,
+    base_url: base,
+    api_key_configured: configured,
+    webhook_verification: verification,
+    last_webhook: last || null,
+  });
+}
+
+async function adminPaymentEvents(request, env) {
+  if (!adminOk(request, env)) return fail("PIN salah", 401);
+  const { results } = await env.DB.prepare(
+    `SELECT event_id, event_type, order_id, payment_id, status, verified, received_at
+       FROM payment_events ORDER BY received_at DESC, id DESC LIMIT 50`
+  ).all();
+  return json({ ok: true, events: results || [] });
+}
+
 async function adminList(request, env) {
   if (!adminOk(request, env)) return fail("PIN salah", 401);
   const { results } = await env.DB.prepare(
     `SELECT code, spot_code, event_date, name, business_type, wa_number, amount_idr,
-            status, payment_method, payment_ref, snap_url, paid_at, created_at
+            status, payment_method, payment_ref, snap_url, payment_provider, payment_url,
+            payment_id, payment_fee_idr, payment_net_idr, customer_total_idr,
+            payment_status, last_webhook_event_id, last_webhook_at, paid_at, created_at
        FROM bookings ORDER BY created_at DESC`
   ).all();
   return json({ ok: true, bookings: results || [] });
@@ -524,12 +739,17 @@ async function igPublish(request, env) {
   if (!adminOk(request, env)) return fail("PIN salah", 401);
   let body;
   try { body = await request.json(); } catch { return fail("Body JSON tidak valid"); }
+  const imageUrl = cleanUrl(body.image_url, 1000);
   const videoUrl = cleanUrl(body.video_url, 1000);
-  if (!videoUrl) return fail("video_url HTTPS wajib diisi");
+  const mediaUrl = imageUrl || videoUrl;
+  if (!mediaUrl) return fail("image_url atau video_url HTTPS wajib diisi");
   const caption = cleanText(body.caption, 2200);
   const coverUrl = cleanUrl(body.cover_url, 1000) || null;
   const shareToFeed = body.share_to_feed !== false;
-  const mediaType = cleanText(body.media_type, 20).toUpperCase() === "VIDEO" ? "VIDEO" : "REELS";
+  const requestedType = cleanText(body.media_type, 20).toUpperCase();
+  const isImage = Boolean(imageUrl) || requestedType === "IMAGE" || requestedType === "POST";
+  const mediaType = isImage ? "IMAGE" : requestedType === "VIDEO" ? "VIDEO" : "REELS";
+  const mediaField = isImage ? "image_url" : "video_url";
 
   const acct = await getActiveIgAccount(env);
   if (!acct) return fail("Belum ada akun Instagram terhubung", 409);
@@ -541,10 +761,12 @@ async function igPublish(request, env) {
   await env.DB.prepare(
     `INSERT INTO ig_media_jobs (job_code, ig_user_id, media_type, video_url, caption, cover_url, share_to_feed, status, payload_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?)`
-  ).bind(code, acct.ig_user_id, mediaType, videoUrl, caption, coverUrl, shareToFeed ? 1 : 0, JSON.stringify({ source: "admin_api" })).run();
+  ).bind(code, acct.ig_user_id, mediaType, mediaUrl, caption, coverUrl, shareToFeed ? 1 : 0, JSON.stringify({ source: "admin_api", media_field: mediaField })).run();
 
   try {
-    const container = await createVideoContainer(token, acct.ig_user_id, { videoUrl, caption, coverUrl: coverUrl || undefined, shareToFeed, mediaType });
+    const container = isImage
+      ? await createImageContainer(token, acct.ig_user_id, { imageUrl: mediaUrl, caption })
+      : await createVideoContainer(token, acct.ig_user_id, { videoUrl: mediaUrl, caption, coverUrl: coverUrl || undefined, shareToFeed, mediaType });
     const containerId = String(container.id || "");
     if (!containerId) throw new Error("Container ID tidak diterima dari Instagram");
     await env.DB.prepare("UPDATE ig_media_jobs SET status='container_created', container_id=?, updated_at=datetime('now') WHERE job_code=?")
@@ -552,8 +774,10 @@ async function igPublish(request, env) {
 
     let status = "container_created";
     let lastStatus = null;
-    for (let i = 0; i < 12; i++) {
-      await new Promise((r) => setTimeout(r, 3000));
+    const pollCount = isImage ? 6 : 12;
+    const pollDelay = isImage ? 1000 : 3000;
+    for (let i = 0; i < pollCount; i++) {
+      await new Promise((r) => setTimeout(r, pollDelay));
       const st = await getContainerStatus(token, containerId);
       lastStatus = st;
       const sc = String(st.status_code || "").toUpperCase();
@@ -582,9 +806,12 @@ async function igPublish(request, env) {
     return json({ ok: true, job_code: code, container_id: containerId, media_id: mediaId, permalink, status: "published" });
   } catch (e) {
     const msg = cleanText(e && e.message ? e.message : String(e), 500);
-    await env.DB.prepare("UPDATE ig_media_jobs SET status='error', error_message=?, updated_at=datetime('now') WHERE job_code=?")
-      .bind(msg, code).run();
-    return fail(msg, 502);
+    const detail = e && e.detail ? JSON.stringify(e.detail).slice(0, 2000) : "";
+    const raw = e && e.raw ? JSON.stringify(e.raw).slice(0, 2000) : "";
+    const status = e && e.status ? Number(e.status) : 502;
+    await env.DB.prepare("UPDATE ig_media_jobs SET status='error', error_message=?, payload_json=?, updated_at=datetime('now') WHERE job_code=?")
+      .bind(msg, JSON.stringify({ error: msg, status, detail: e && e.detail || null, raw: e && e.raw || null }), code).run();
+    return fail(msg, status >= 400 && status < 600 ? status : 502);
   }
 }
 
@@ -644,25 +871,79 @@ async function igPublishJob(request, env) {
       .bind(mediaId, JSON.stringify({ published: pub, permalink }), code).run();
     return json({ ok: true, job_code: code, media_id: mediaId, permalink, status: "published" });
   } catch (e) {
-    return fail(e && e.message ? e.message : String(e), 502);
+    const msg = cleanText(e && e.message ? e.message : String(e), 500);
+    const status = e && e.status ? Number(e.status) : 502;
+    await env.DB.prepare("UPDATE ig_media_jobs SET status='error', error_message=?, payload_json=?, updated_at=datetime('now') WHERE job_code=?")
+      .bind(msg, JSON.stringify({ error: msg, status, detail: e && e.detail || null, raw: e && e.raw || null }), code).run();
+    return fail(msg, status >= 400 && status < 600 ? status : 502);
   }
+}
+
+async function igDebug(request, env) {
+  if (!adminOk(request, env)) return fail("PIN salah", 401);
+  const acct = await getActiveIgAccount(env);
+  if (!acct) return fail("Belum ada akun Instagram terhubung", 409);
+  let token;
+  try { token = await decryptToken(env, acct.token_enc); }
+  catch (e) { return fail("Token tidak bisa dibaca: " + (e && e.message ? e.message : e), 500); }
+
+  const checks = {};
+  async function run(name, fn) {
+    try { checks[name] = { ok: true, data: await fn() }; }
+    catch (e) { checks[name] = { ok: false, status: e.status || null, message: e.message || String(e), detail: e.detail || null, raw: e.raw || null }; }
+  }
+
+  const { graph, getContentPublishingLimit } = await import("./social/instagram.js");
+  await run("me_assigned_instagram_accounts", () => graph("/me/assigned_instagram_accounts", { token, params: { fields: "id,username" } }));
+  await run("ig_account", () => graph(`/${acct.ig_user_id}`, { token, params: { fields: "id,username,name" } }));
+  await run("content_publishing_limit", () => getContentPublishingLimit(token, acct.ig_user_id));
+  await run("recent_media", () => graph(`/${acct.ig_user_id}/media`, { token, params: { fields: "id,media_type,media_product_type,timestamp,permalink", limit: 3 } }));
+
+  return json({
+    ok: true,
+    account: { ig_user_id: acct.ig_user_id, username: acct.username, account_type: acct.account_type, scopes: acct.scopes, expires_at: acct.expires_at },
+    checks,
+  });
+}
+
+async function serveMedia(url, env) {
+  if (!env.MEDIA) return fail("R2 binding MEDIA belum dikonfigurasi", 500);
+  const key = decodeURIComponent(url.pathname.replace(/^\/api\/media\//, "")).replace(/^\/+/, "");
+  if (!key || key.includes("..")) return fail("Media key tidak valid", 400);
+  const obj = await env.MEDIA.get(key);
+  if (!obj) return fail("Media tidak ditemukan", 404);
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set("etag", obj.httpEtag);
+  headers.set("cache-control", "public, max-age=31536000, immutable");
+  if (!headers.get("content-type")) headers.set("content-type", "application/octet-stream");
+  return new Response(obj.body, { headers });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path.startsWith("/api/media/") && request.method === "GET") {
+      try { return await serveMedia(url, env); }
+      catch (e) { return fail("Kesalahan server: " + (e && e.message ? e.message : String(e)), 500); }
+    }
     if (!path.startsWith("/api/")) {
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return new Response("Not found", { status: 404 });
     }
     try {
       if (path === "/api/status" && request.method === "GET") return await getStatus(url, env);
+      if (path === "/api/payment/config" && request.method === "GET") return paymentConfig(env);
       if (path === "/api/book" && request.method === "POST") return await createBooking(request, env);
       if (path === "/api/booking" && request.method === "GET") return await getBooking(url, env);
+      // Webhook lama dipertahankan untuk booking Midtrans yang masih pending.
       if (path === "/api/midtrans/webhook" && request.method === "POST") return await webhook(request, env);
+      if (path === "/api/doku/webhook" && request.method === "POST") return await dokuWebhook(request, env);
       if (path === "/api/admin/bookings" && request.method === "GET") return await adminList(request, env);
       if (path === "/api/admin/update" && request.method === "POST") return await adminUpdate(request, env);
+      if (path === "/api/admin/payment/status" && request.method === "GET") return await adminPaymentStatus(request, env);
+      if (path === "/api/admin/payment/events" && request.method === "GET") return await adminPaymentEvents(request, env);
 
       // Instagram (fondasi) — admin-only kecuali callback OAuth.
       if (path === "/api/admin/instagram/auth/start" && request.method === "GET") return await igAuthStart(request, env);
@@ -672,6 +953,7 @@ export default {
       if (path === "/api/admin/instagram/publish" && request.method === "POST") return await igPublish(request, env);
       if (path === "/api/admin/instagram/jobs" && request.method === "GET") return await igJobs(request, env);
       if (path === "/api/admin/instagram/jobs/publish" && request.method === "POST") return await igPublishJob(request, env);
+      if (path === "/api/admin/instagram/debug" && request.method === "GET") return await igDebug(request, env);
       return fail("Endpoint tidak dikenal", 404);
     } catch (e) {
       return fail("Kesalahan server: " + (e && e.message ? e.message : String(e)), 500);

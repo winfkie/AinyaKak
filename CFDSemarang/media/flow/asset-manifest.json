@@ -40,19 +40,11 @@
     },
     {
       "id": "shot-04-spot-map",
-      "seconds": [10, 14],
+      "seconds": [10, 16],
       "source": "screen-recording",
       "targetPath": "media/assets/flow/shot-04-spot-map.mp4",
       "prompt": "Screen recording of choosing a 3x3m spot on the map.",
-      "notes": "Fokus pada peta lapak dan status available."
-    },
-    {
-      "id": "shot-05-qris",
-      "seconds": [14, 16],
-      "source": "screen-recording",
-      "targetPath": "media/assets/flow/shot-05-qris.mp4",
-      "prompt": "Screen recording showing QRIS payment flow.",
-      "notes": "Jangan tampilkan data pribadi/rahasia."
+      "notes": "Fokus pada peta lapak dan status available. Diperpanjang karena shot QRIS dihilangkan sementara (QRIS belum berhasil)."
     },
     {
       "id": "shot-06-cta",
@@ -65,7 +57,8 @@
   ],
   "music": {
     "targetPath": "media/assets/music/background.mp3",
-    "license": "royalty-free commercial use",
+    "source": "Mixkit - Feeling Happy (https://mixkit.co/free-stock-music/track/feeling-happy-5/)",
+    "license": "Mixkit Free Stock Music License - free for commercial and personal projects; do not redistribute as stock/music item",
     "notes": "Upbeat ringan, volume rendah di bawah VO."
   }
 }

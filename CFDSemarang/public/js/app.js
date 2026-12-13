@@ -1,6 +1,6 @@
-/* CFDSemarang — peta interaktif + booking (M2: API Worker + D1 + Midtrans).
+/* CFDSemarang — peta interaktif + booking.
  * Data ketersediaan lapak diambil dari /api/status; booking dikirim ke
- * /api/book lalu pengunjung diarahkan ke halaman pembayaran QRIS Midtrans.
+ * /api/book lalu pengunjung diarahkan ke halaman pembayaran QRIS DOKU.
  * Status "lunas" hanya bisa diubah webhook/admin di server.
  */
 (function () {
@@ -24,19 +24,109 @@
 
   /* ---------- state ---------- */
   const MINE_KEY = "cfdsemarang.mine.v1";
+  const PROFILE_KEY = "cfdsemarang.profile.v1";
+  const SIDEBAR_KEY = "cfdsemarang.sidebar.v1";
   function loadMine() {
     try { return JSON.parse(localStorage.getItem(MINE_KEY)) || {}; }
     catch { return {}; }
   }
   let mine = loadMine();      // { date: { spot: { code, snap } } }
-  let takenMap = {};          // spot -> "paid" | "pending"
+  let takenMap = {};          // spot -> { status, code } | "paid" | "pending" (compat lama)
+  let serverDateWIB = null;   // tanggal hari ini menurut server (WIB)
   let statusErrorShown = false;
+  let latestCfg = null;       // konfigurasi gateway dari /api/payment/config
+  let activeZone = "";        // filter zona peta ("" = semua)
+  let activeSpot = null;      // lapak yang sedang dipilih di panel
+
+  const isMobileView = () => window.matchMedia("(max-width: 900px)").matches;
+
+  function gatewayName(provider) {
+    if (provider === "doku") return "DOKU";
+    if (provider === "sumopod") return "Sumo Pod";
+    if (provider === "ipaymu") return "iPaymu";
+    if (provider === "midtrans") return "Midtrans";
+    if (provider === "manual") return "Transfer Manual";
+    return provider ? String(provider) : "QRIS";
+  }
+  function qrisLabel(provider) {
+    return provider && provider !== "manual" ? "QRIS — " + gatewayName(provider) : "QRIS";
+  }
+
+  /* ---------- sidebar (YouTube-style collapsible) ---------- */
+  function initSidebar() {
+    const btn = $("#sidebarToggle");
+    const scrim = $("#sidebarScrim");
+    if (!btn) return;
+    if (localStorage.getItem(SIDEBAR_KEY) === "mini" && !isMobileView()) document.body.classList.add("sidebar-mini");
+    const sync = () => btn.setAttribute("aria-expanded", String(
+      isMobileView() ? document.body.classList.contains("sidebar-open") : !document.body.classList.contains("sidebar-mini")
+    ));
+    btn.addEventListener("click", () => {
+      if (isMobileView()) {
+        const open = document.body.classList.toggle("sidebar-open");
+        if (scrim) scrim.hidden = !open;
+      } else {
+        document.body.classList.toggle("sidebar-mini");
+        localStorage.setItem(SIDEBAR_KEY, document.body.classList.contains("sidebar-mini") ? "mini" : "full");
+      }
+      sync();
+    });
+    if (scrim) scrim.addEventListener("click", () => {
+      document.body.classList.remove("sidebar-open");
+      scrim.hidden = true;
+      sync();
+    });
+    document.querySelectorAll(".sidebar-nav a").forEach((a) => a.addEventListener("click", () => {
+      if (isMobileView()) {
+        document.body.classList.remove("sidebar-open");
+        if (scrim) scrim.hidden = true;
+        sync();
+      }
+    }));
+    sync();
+  }
+  initSidebar();
+
+  /* ---------- profil pedagang (autofill) ---------- */
+  function loadProfile() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
+      if (!p) return;
+      // Hanya isi otomatis field yang masih kosong (jangan timpa ketikan pengguna).
+      if (p.name && !$("#fName").value) $("#fName").value = p.name;
+      if (p.wa && !$("#fWa").value) $("#fWa").value = p.wa;
+      if (p.type && !document.querySelector("#fType input:checked")) {
+        const radio = [...document.querySelectorAll("#fType input")].find((i) => i.value === p.type);
+        if (radio) radio.checked = true;
+      }
+    } catch {}
+  }
+  function saveProfile(name, wa, type) {
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name, wa, type })); } catch {}
+  }
 
   async function apiGet(path) {
     const r = await fetch(path, { headers: { accept: "application/json" } });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
     return data;
+  }
+
+  async function showPaymentModeBanner() {
+    const el = $("#sandboxBanner");
+    try {
+      const cfg = await apiGet("/api/payment/config");
+      latestCfg = cfg;
+      const gw = gatewayName(cfg.provider);
+      const qris = $("#gwQrisLabel");
+      if (qris) qris.textContent = qrisLabel(cfg.provider);
+      const hint = $("#payMethodHint");
+      if (hint) hint.textContent = `Jika ${gw} gagal dibuat, sistem otomatis fallback ke transfer manual.`;
+      if (el && cfg.mode === "sandbox") {
+        el.hidden = false;
+        el.textContent = `Mode uji ${gw} aktif — pembayaran QRIS tidak memakai uang nyata.`;
+      }
+    } catch {}
   }
 
   /* ---------- sundays ---------- */
@@ -84,7 +174,7 @@
     }
 
     const now = new Date();
-    const todayIso = localIso(now);
+    const todayIso = serverDateWIB || localIso(now);
     const monthStart = viewMonth;
     const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
 
@@ -155,10 +245,13 @@
 
   /* ---------- spot status ---------- */
   function spotStatus(dateIso, code) {
+    if (serverDateWIB && dateIso < serverDateWIB) return "expired";
     if ((mine[dateIso] || {})[code]) return "yours";
     const t = takenMap[code];
-    if (t === "paid") return "sold";
-    if (t === "pending") return "pending";
+    if (!t) return "free";
+    const tStatus = typeof t === "string" ? t : t.status; // compat bentuk string lama
+    if (tStatus === "paid") return "sold";
+    if (tStatus === "pending") return "pending";
     return "free";
   }
   function allSpots() {
@@ -183,8 +276,11 @@
     try {
       const data = await apiGet(`/api/status?date=${encodeURIComponent(dateIso)}`);
       if (wanted !== currentDate) return; // pengguna sudah pindah Minggu
+      const prevServerDate = serverDateWIB;
+      serverDateWIB = data.currentDateWIB || null;
       takenMap = data.taken || {};
       statusErrorShown = false;
+      if (serverDateWIB !== prevServerDate) renderCalendar(); // hanya saat tanggal server berubah
       renderMap();
     } catch (e) {
       if (wanted !== currentDate) return;
@@ -240,6 +336,7 @@
 
     // spots
     allSpots().forEach((s) => {
+      if (activeZone && s.zone.code !== activeZone) return;
       let x, y;
       const z = s.zone;
       const n = parseInt(s.code.slice(-2), 10);
@@ -255,15 +352,25 @@
       g.appendChild(el("rect", { x, y, width: GEO.spotSize, height: GEO.spotSize, rx: 3 }));
       g.appendChild(el("text", { x: x + GEO.spotSize / 2, y: y + GEO.spotSize / 2 + 3, "text-anchor": "middle" }, s.code));
       const st = spotStatus(currentDate, s.code);
-      if (st !== "free") g.classList.add(st === "pending" ? "pending" : st === "yours" ? "yours" : "sold");
-      g.addEventListener("click", () => openSpotPopup(s));
-      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSpotPopup(s); } });
+      if (st !== "free") g.classList.add(st === "pending" ? "pending" : st === "yours" ? "yours" : st === "sold" ? "sold" : "expired");
+      if (activeSpot && activeSpot.code === s.code) g.classList.add("selected");
+      // Tooltip hover: tampilkan status + kode booking saat ditempa di spot terisi
+      if (st === "sold" || st === "pending") {
+        const t = takenMap[s.code];
+        const tCode = typeof t === "object" ? t.code : "";
+        g.setAttribute("title", st === "sold" ? `Terisi — ${tCode}` : `Menunggu pembayaran — ${tCode}`);
+        g.setAttribute("aria-label", `Lapak ${s.code} — ${st === "sold" ? "Terisi" : "Menunggu pembayaran"}`);
+      } else if (st === "expired") {
+        g.setAttribute("title", "Lewat — CFD sudah berlalu, tidak bisa dipesan");
+        g.setAttribute("aria-label", `Lapak ${s.code} — Lewat, tidak bisa dipesan`);
+      }
+      g.addEventListener("click", () => selectSpot(s));
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectSpot(s); } });
       svg.appendChild(g);
     });
   }
 
-  /* ---------- spot popup ---------- */
-  let activeSpot = null;
+  /* ---------- detail panel (langsung, tanpa modal) ---------- */
   function waLink(spotCode) {
     const base = `https://wa.me/${CFG.waMeNumber}`;
     const msg = (spotCode ? CFG.waMessageSpot : CFG.waMessage).replace("{spot}", spotCode || "");
@@ -271,45 +378,55 @@
   }
   function refreshWaFab() {
     $("#waFab").href = waLink(null);
+    const side = $("#waFabSide");
+    if (side) side.href = waLink(null);
   }
 
-  function openSpotPopup(s) {
+  function selectSpot(s) {
     activeSpot = s;
-    $("#popupZone").textContent = s.zone.name;
-    $("#spotTitle").textContent = `Lapak ${s.code} · ${s.side}`;
-    $("#spotDate").textContent = fmtDate(currentDate);
-    $("#spotPrice").textContent = rupiah(CFG.defaultPriceIdr) + " / minggu";
     const st = spotStatus(currentDate, s.code);
-    const stEl = $("#spotStatus");
-    const btn = $("#chooseBtn");
     const winOpen = sundayWindow(currentDate).state === "open";
-    // Status milik sendiri/terisi tampil apa pun jendelanya — penting saat
-    // Minggu HARI CFD (jendela tutup) supaya pemilik tetap melihat lapaknya.
     const mineEntry = (mine[currentDate] || {})[s.code];
-    if (st === "yours") {
-      stEl.textContent = mineEntry && mineEntry.snap ? "Pesanan kamu · belum lunas" : "Pesanan kamu";
-      btn.disabled = true; btn.textContent = "Sudah kamu pesan ✓";
-    } else if (st === "sold") {
-      stEl.textContent = "Terisi"; btn.disabled = true; btn.textContent = "Sudah terisi";
-    } else if (st === "pending") {
-      stEl.textContent = "Menunggu pembayaran"; btn.disabled = true; btn.textContent = "Sedang diproses…";
-    } else if (!winOpen) {
-      stEl.textContent = "Pemesanan ditutup — buka Senin"; btn.disabled = true; btn.textContent = "Belum buka";
-    } else {
-      stEl.textContent = "Tersedia"; btn.disabled = false; btn.textContent = "Pilih tempat ini";
-    }
-    $("#askWaBtn").href = waLink(s.code);
-    $("#spotPopup").hidden = false;
-    $("#popupClose").focus();
-  }
 
-  /* ---------- booking modal ---------- */
-  function openBooking() {
-    $("#bookSpotLabel").textContent = `${activeSpot.code} — ${fmtDate(currentDate)}`;
-    $("#bookForm").reset();
-    $("#bookSubmit").disabled = false;
-    $("#bookModal").hidden = false;
-    $("#fName").focus();
+    $("#panelEmpty").hidden = true;
+    $("#panelDetail").hidden = false;
+
+    const stEl = $("#panelStatus");
+    const form = $("#bookForm");
+    const waBtn = $("#panelWa");
+    waBtn.hidden = false;
+    waBtn.href = waLink(s.code);
+
+    let statusText;
+    if (st === "yours") {
+      statusText = mineEntry && mineEntry.snap ? "Pesanan kamu · belum lunas" : "Pesanan kamu";
+    } else if (st === "expired") {
+      statusText = "Lewat — CFD sudah berlalu";
+    } else if (st === "sold") {
+      statusText = "Terisi";
+    } else if (st === "pending") {
+      statusText = "Menunggu pembayaran";
+    } else if (!winOpen) {
+      statusText = "Pemesanan ditutup — buka Senin";
+    } else {
+      statusText = "Tersedia";
+    }
+    stEl.textContent = `Lapak ${s.code} · ${statusText}`;
+
+    if (st === "free" && winOpen) {
+      form.hidden = false;
+      $("#bookSpotLabel").textContent = `${s.code} · ${fmtDate(currentDate)}`;
+      $("#bookSubmit").disabled = false;
+      $("#bookSubmit").textContent = "Pesan & Bayar";
+      loadProfile();
+    } else {
+      form.hidden = true;
+    }
+
+    renderMap(); // highlight lapak terpilih
+    if (isMobileView()) {
+      $("#bookingPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   $("#bookForm").addEventListener("submit", async (e) => {
@@ -321,6 +438,10 @@
     const btn = $("#bookSubmit");
     if (btn.disabled) return;
     const paymentMethod = ($("#bookForm input[name='payment_method']:checked") || {}).value || "qris";
+    const type = ($("#fType input[name='type']:checked") || {}).value || "";
+    if (!type) { showToast("Pilih jenis usaha dulu."); return; }
+    const name = $("#fName").value.trim();
+    const wa = $("#fWa").value.trim();
     btn.disabled = true;
     btn.textContent = paymentMethod === "transfer" ? "Membuat pesanan…" : "Membuat pembayaran…";
 
@@ -331,9 +452,9 @@
         body: JSON.stringify({
           date: currentDate,
           spot: activeSpot.code,
-          name: $("#fName").value.trim(),
-          type: $("#fType").value,
-          wa: $("#fWa").value.trim(),
+          name,
+          type,
+          wa,
           payment_method: paymentMethod,
         }),
       });
@@ -341,31 +462,37 @@
       if (!r.ok) {
         showToast(data.error || "Booking gagal. Coba lagi.");
         btn.disabled = false;
-        btn.textContent = "Buat pesanan";
+        btn.textContent = "Pesan & Bayar";
         if (r.status === 409) loadStatus(currentDate);
         return;
       }
+      saveProfile(name, wa, type);
 
+      const payUrl = (data.payment && data.payment.payment_url) ||
+        (data.snap && data.snap.redirect_url) || "";
       mine[currentDate] = mine[currentDate] || {};
       mine[currentDate][activeSpot.code] = {
         code: data.code,
-        snap: (data.snap && data.snap.redirect_url) || "",
+        snap: payUrl,
+        payment_url: payUrl,
+        payment_id: (data.payment && data.payment.payment_id) || "",
+        payment_provider: data.payment_provider || "manual",
         payment_method: data.payment_method || paymentMethod,
       };
       localStorage.setItem(MINE_KEY, JSON.stringify(mine));
       localStorage.setItem("cfdsemarang.last.v1", JSON.stringify({ code: data.code, date: currentDate }));
 
-      $("#bookModal").hidden = true;
-      $("#spotPopup").hidden = true;
+      $("#bookForm").hidden = true;
+      $("#panelStatus").textContent = "Menunggu pembayaran";
       renderMap();
 
-      if (data.payment_method === "qris" && data.snap && data.snap.redirect_url) {
-        showToast("Mengarahkan ke pembayaran QRIS…");
-        location.href = data.snap.redirect_url;
+      if (data.payment_method === "qris" && payUrl) {
+        showToast(`Mengarahkan ke pembayaran ${qrisLabel(data.payment_provider)}…`);
+        location.href = payUrl;
         return;
       }
       if (data.qris_fallback) {
-        showToast("QRIS gagal. Dialihkan ke konfirmasi transfer via WhatsApp.");
+        showToast(`QRIS ${gatewayName(data.payment_provider)} gagal. Dialihkan ke konfirmasi transfer via WhatsApp.`);
         location.href = `index.html?code=${encodeURIComponent(data.code)}&fallback=${encodeURIComponent(data.code)}#cek-pesanan`;
         return;
       }
@@ -378,7 +505,7 @@
     } catch (err) {
       showToast("Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.");
       btn.disabled = false;
-      btn.textContent = "Buat pesanan";
+      btn.textContent = "Pesan & Bayar";
     }
   });
 
@@ -403,7 +530,7 @@
   function renderFallbackNotice(b) {
     if (!b || b.status !== "pending" || b.payment_method !== "transfer") return "";
     return `<div class="fallback-notice">
-      <strong>Sistem QRIS gagal / dialihkan ke transfer manual</strong>
+      <strong>${qrisLabel(b.payment_provider)} gagal / dialihkan ke transfer manual</strong>
       <p>Pesananmu tetap tercatat. Silakan lanjut konfirmasi pembayaran lewat WhatsApp agar admin bisa memverifikasi booking <b>${esc(b.code)}</b>.</p>
       <a class="btn btn-wa" href="${waTransferLink(b)}" target="_blank" rel="noopener">Lanjut ke WhatsApp</a>
     </div>`;
@@ -411,9 +538,16 @@
   function renderCheckResult(b, opts = {}) {
     const status = b.status || "pending";
     const label = statusLabel[status] || status;
-    const method = b.payment_method === "transfer" ? "Transfer manual" : "QRIS";
-    const payBtn = status === "pending" && b.payment_method !== "transfer" && b.snap_url
-      ? `<a class="btn btn-primary" href="${esc(b.snap_url)}" target="_blank" rel="noopener">Lanjut bayar QRIS</a>`
+    const method = b.payment_method === "transfer"
+      ? "Transfer manual"
+      : qrisLabel(b.payment_provider);
+    const payUrl = b.payment_url || b.snap_url || "";
+    const payBtn = status === "pending" && b.payment_method !== "transfer" && payUrl
+      ? `<a class="btn btn-primary" href="${esc(payUrl)}" target="_blank" rel="noopener">Lanjut bayar ${esc(qrisLabel(b.payment_provider))}</a>`
+      : "";
+    const feeNote = b.payment_fee_idr
+      ? `<div><dt>Biaya layanan</dt><dd>${rupiah(b.payment_fee_idr)}</dd></div>
+         <div><dt>Total dibayar</dt><dd>${rupiah(b.customer_total_idr || (Number(b.amount_idr) + Number(b.payment_fee_idr)))}</dd></div>`
       : "";
     const wa = waTransferLink(b);
     const transferBtn = status === "pending" && b.payment_method === "transfer"
@@ -433,11 +567,13 @@
         <div><dt>Nama</dt><dd>${esc(b.name)}</dd></div>
         <div><dt>Jenis usaha</dt><dd>${esc(b.business_type)}</dd></div>
         <div><dt>WhatsApp</dt><dd>${esc(b.wa_number)}</dd></div>
-        <div><dt>Harga</dt><dd>${rupiah(b.amount_idr)}</dd></div>
+        <div><dt>Harga sewa</dt><dd>${rupiah(b.amount_idr)}</dd></div>
+        ${feeNote}
         <div><dt>Metode</dt><dd>${esc(method)}</dd></div>
         <div><dt>Dibuat</dt><dd>${esc(b.created_at || "—")}</dd></div>
         <div><dt>Dibayar</dt><dd>${esc(b.paid_at || "—")}</dd></div>
         <div><dt>Ref pembayaran</dt><dd>${esc(b.payment_ref || "—")}</dd></div>
+        ${b.payment_id ? `<div><dt>Payment ID</dt><dd><code>${esc(b.payment_id)}</code></dd></div>` : ""}
       </dl>
       ${transferNote}
       <div class="check-actions">
@@ -487,7 +623,7 @@
       const res = await fetch(`/api/booking?code=${encodeURIComponent(last.code)}`);
       const data = await res.json();
       if (!data.ok) return;
-      card.innerHTML = `<p class="small muted" style="margin:0 0 10px;font-weight:700;color:#8a6500">Pesanan terakhir di perangkat ini</p>` + renderCheckResult(data.booking);
+      card.innerHTML = `<p class="small muted" style="margin:0 0 10px;font-weight:700;color:#7A5A00">Pesanan terakhir di perangkat ini</p>` + renderCheckResult(data.booking);
       card.hidden = false;
     } catch {}
   }
@@ -504,7 +640,6 @@
       if (last && last.code && $("#checkCode")) $("#checkCode").placeholder = `Contoh: ${last.code}`;
     } catch {}
   }
-  loadLastOrderCard();
 
   /* ---------- toast ---------- */
   let toastTimer = null;
@@ -517,16 +652,12 @@
   }
 
   /* ---------- wiring ---------- */
-  $("#popupClose").addEventListener("click", () => { $("#spotPopup").hidden = true; });
-  $("#bookClose").addEventListener("click", () => { $("#bookModal").hidden = true; });
-  document.querySelectorAll(".popup-backdrop").forEach((bd) => {
-    bd.addEventListener("click", (e) => { if (e.target === bd) bd.hidden = true; });
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { $("#spotPopup").hidden = true; $("#bookModal").hidden = true; }
-  });
-  $("#chooseBtn").addEventListener("click", () => {
-    if (!$("#chooseBtn").disabled) { $("#spotPopup").hidden = true; openBooking(); }
+  document.querySelectorAll("#zoneFilter .zone-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      activeZone = chip.dataset.zone || "";
+      document.querySelectorAll("#zoneFilter .zone-chip").forEach((c) => c.classList.toggle("active", c === chip));
+      renderMap();
+    });
   });
 
   // hero video: load iframe only on click
@@ -542,5 +673,7 @@
   currentDate = defaultSunday();
   renderCalendar();
   renderMap();
-  loadStatus(currentDate);
+  // Muat konfigurasi gateway & ketersediaan lapak bersamaan (hindari render ganda).
+  Promise.allSettled([showPaymentModeBanner(), loadStatus(currentDate)])
+    .finally(() => loadLastOrderCard());
 })();

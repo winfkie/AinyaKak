@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  ::selection {
+    background-color: #1e3a8a;
+    color: #ffffff;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[20px] border border-slate-200/80 bg-white shadow-card;
+  }
+
+  .label {
+    @apply mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-700;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition
+      placeholder:text-slate-400 hover:border-slate-300 focus:border-navy focus:ring-4 focus:ring-navy/10;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-gradient-to-b from-[#2749A3] to-[#1B3378]
+      px-4 py-2.5 text-sm font-semibold text-white shadow-navy transition
+      hover:from-[#2A4EAE] hover:to-[#1A3172] active:translate-y-px
+      disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+  }
+
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#07A876] to-[#047857]
+      px-4 py-2.5 text-sm font-semibold text-white shadow-accent transition
+      hover:from-[#08B57F] hover:to-[#058A63] active:translate-y-px
+      disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5
+      text-sm font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition
+      hover:border-slate-300 hover:bg-slate-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs
+      font-medium text-slate-600;
+  }
+
+  .section-title {
+    @apply font-serif text-lg font-semibold tracking-tight text-ink;
+  }
+
+  .eyebrow {
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500;
+  }
+
+  .step {
+    @apply grid h-7 w-7 place-items-center rounded-lg border border-slate-200 bg-white font-mono text-[11px]
+      font-semibold text-slate-500;
+  }
+
+  .rule {
+    @apply h-px w-full bg-gradient-to-r from-transparent via-slate-200 to-transparent;
+  }
+}
+
+@layer utilities {
+  .locked {
+    filter: blur(5px) saturate(0.9);
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .scroll-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+    border: 2px solid #ffffff;
+  }
+
+  .grid-paper {
+    background-image:
+      linear-gradient(to right, rgba(30, 58, 138, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(30, 58, 138, 0.06) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .hero-wash {
+    background:
+      radial-gradient(760px 420px at 8% -20%, rgba(30, 58, 138, 0.12), transparent 62%),
+      radial-gradient(680px 380px at 92% -10%, rgba(5, 150, 105, 0.12), transparent 66%),
+      linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0) 78%);
+  }
+
+  .mask-fade-b {
+    mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  }
+
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

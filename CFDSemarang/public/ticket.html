@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>E-Tiket Lapak — CFDSemarang</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="assets/lambang-semarang.svg">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -30,7 +33,9 @@
         <div><dt>Jenis usaha</dt><dd id="tType">—</dd></div>
         <div><dt>WhatsApp</dt><dd id="tWa">—</dd></div>
         <div><dt>Metode bayar</dt><dd id="tMethod">—</dd></div>
-        <div><dt>Biaya</dt><dd id="tPrice">—</dd></div>
+        <div><dt>Biaya sewa</dt><dd id="tPrice">—</dd></div>
+        <div><dt>Biaya layanan</dt><dd id="tFee">—</dd></div>
+        <div><dt>Total dibayar</dt><dd id="tTotal">—</dd></div>
         <div><dt>Status</dt><dd id="tStatus">—</dd></div>
       </dl>
 
@@ -40,7 +45,7 @@
 
       <p class="small muted" id="tPay" hidden>
         <span id="tPayMsg">Pembayaran belum selesai.</span>
-        <a href="#" id="tPayLink" target="_blank" rel="noopener">Buka halaman pembayaran QRIS</a>
+        <a href="#" id="tPayLink" target="_blank" rel="noopener">Buka pembayaran</a>
       </p>
 
       <div class="popup-actions">
@@ -69,6 +74,14 @@
       const $ = (s) => document.querySelector(s);
       const MINE_KEY = "cfdsemarang.mine.v1";
       const rupiah = (n) => "Rp" + Number(n || 0).toLocaleString("id-ID");
+      const gatewayName = (p) => {
+        if (p === "doku") return "DOKU";
+        if (p === "sumopod") return "Sumo Pod";
+        if (p === "ipaymu") return "iPaymu";
+        if (p === "midtrans") return "Midtrans";
+        return p ? String(p) : "";
+      };
+      const qrisLabel = (p) => p && p !== "manual" ? "QRIS — " + gatewayName(p) : "QRIS";
 
       function snapFor(spot, iso) {
         try {
@@ -113,28 +126,33 @@
         $("#tName").textContent = b.name;
         $("#tType").textContent = b.business_type;
         $("#tWa").textContent = b.wa_number;
+        $("#tMethod").textContent = b.payment_method === "transfer"
+          ? "Transfer manual"
+          : qrisLabel(b.payment_provider);
         $("#tPrice").textContent = rupiah(b.amount_idr);
+        $("#tFee").textContent = b.payment_fee_idr ? rupiah(b.payment_fee_idr) : "—";
+        $("#tTotal").textContent = rupiah(b.customer_total_idr || (Number(b.amount_idr) + Number(b.payment_fee_idr || 0)));
 
         const d = new Date(b.event_date + "T00:00:00");
         $("#tDate").textContent = d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
         const labels = {
-          paid: ["LUNAS", "#2E7D32", "Pembayaran lunas. Tunjukkan QR ini ke petugas saat check-in."],
-          pending: ["MENUNGGU PEMBAYARAN", "#B22A1E", "Status tiket diperbarui otomatis setelah pembayaran terverifikasi."],
-          cancelled: ["DIBATALKAN", "#8a8a8a", "Booking ini dibatalkan. Hubungi admin jika perlu bantuan."],
-          expired: ["KEDALUWARSA", "#8a8a8a", "Batas waktu pembayaran habis. Silakan pesan ulang."],
+          paid: ["LUNAS", "#33553c", "Pembayaran lunas. Tunjukkan QR ini ke petugas saat check-in."],
+          pending: ["MENUNGGU PEMBAYARAN", "#9a6b00", "Status tiket diperbarui otomatis setelah pembayaran terverifikasi."],
+          cancelled: ["DIBATALKAN", "#6b6560", "Booking ini dibatalkan. Hubungi admin jika perlu bantuan."],
+          expired: ["KEDALUWARSA", "#6b6560", "Batas waktu pembayaran habis. Silakan pesan ulang."],
         };
-        const [label, color, note] = labels[b.status] || ["—", "#B22A1E", ""];
+        const [label, color, note] = labels[b.status] || ["—", "#d63b25", ""];
         $("#tStatus").textContent = label;
         $("#tStatus").style.color = color;
         $("#tDemo").textContent = note;
 
-        const snap = snapFor(b.spot_code, b.event_date) || b.snap_url || "";
+        const snap = b.payment_url || snapFor(b.spot_code, b.event_date) || b.snap_url || "";
         const waAdmin = "https://wa.me/" + (window.CFDS && CFDS.waMeNumber ? CFDS.waMeNumber : "6281232793825");
         const transferWa = waAdmin + "?text=" + encodeURIComponent(`Halo admin CFDSemarang, saya mau konfirmasi transfer untuk booking ${b.code} (lapak ${b.spot_code}, ${b.event_date}, ${b.name}, ${rupiah(b.amount_idr)}).`);
         if (b.status === "pending" && b.payment_method === "transfer") {
           $("#tPay").hidden = false;
-          $("#tPayMsg").innerHTML = `<strong style="color:#b3261e">Sistem QRIS gagal/dialihkan ke transfer manual.</strong> Pesanan tetap tercatat. `;
+          $("#tPayMsg").innerHTML = `<strong style="color:#b3261e">${qrisLabel(b.payment_provider) || "QRIS"} gagal/dialihkan ke transfer manual.</strong> Pesanan tetap tercatat. `;
           $("#tPayLink").textContent = "Lanjut ke WhatsApp";
           $("#tPayLink").href = transferWa;
           $("#tPayLink").className = "btn btn-wa";
@@ -143,7 +161,7 @@
         } else if (b.status === "pending" && snap) {
           $("#tPay").hidden = false;
           $("#tPayMsg").textContent = "Pembayaran belum selesai. ";
-          $("#tPayLink").textContent = "Buka halaman pembayaran QRIS";
+          $("#tPayLink").textContent = "Buka pembayaran " + (gatewayName(b.payment_provider) || "QRIS");
           $("#tPayLink").href = snap;
         } else if (b.status === "pending") {
           $("#tPay").hidden = false;
@@ -157,7 +175,7 @@
         const qrBox = $("#qrBox");
         qrBox.innerHTML = "";
         if (typeof QRCode === "function") {
-          new QRCode(qrBox, { text: b.code, width: 148, height: 148, colorDark: "#111111", colorLight: "#ffffff" });
+          new QRCode(qrBox, { text: b.code, width: 148, height: 148, colorDark: "#161513", colorLight: "#ffffff" });
         } else {
           qrBox.textContent = "(QR gagal dimuat)";
         }

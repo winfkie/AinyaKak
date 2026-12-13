@@ -14,8 +14,17 @@ CREATE TABLE IF NOT EXISTS bookings (
   amount_idr   INTEGER NOT NULL,              -- harga saat booking (backup dari config)
   status       TEXT NOT NULL DEFAULT 'pending', -- pending | paid | expired | cancelled
   payment_method TEXT NOT NULL DEFAULT 'qris', -- qris | transfer
-  payment_ref  TEXT,                          -- order_id Midtrans / QRIS
-  snap_url     TEXT,                          -- halaman pembayaran Snap (bisa dibuka ulang)
+  payment_ref  TEXT,                          -- order_id gateway / MANUAL-<code>
+  snap_url     TEXT,                          -- kompatibilitas: halaman pembayaran lama
+  payment_provider TEXT NOT NULL DEFAULT 'midtrans', -- midtrans | sumopod | manual
+  payment_url  TEXT,                          -- halaman pembayaran Sumo Pod
+  payment_id   TEXT,                          -- payment_id Sumo Pod
+  payment_fee_idr INTEGER,                    -- fee gateway
+  payment_net_idr INTEGER,                    -- dana diterima admin
+  customer_total_idr INTEGER,                 -- total dibayar pelanggan
+  payment_status TEXT,                        -- status terakhir dari gateway
+  last_webhook_event_id TEXT,
+  last_webhook_at TEXT,
   paid_at      TEXT,                          -- ISO timestamp saat webhook paid
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
 
@@ -25,6 +34,22 @@ CREATE TABLE IF NOT EXISTS bookings (
 
 CREATE INDEX IF NOT EXISTS idx_bookings_date   ON bookings (event_date);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (event_date, status);
+CREATE INDEX IF NOT EXISTS idx_bookings_payment_id ON bookings (payment_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_webhook_event ON bookings (last_webhook_event_id);
+
+-- Audit webhook pembayaran (Sumo Pod). event_id UNIQUE dipakai untuk idempotensi.
+CREATE TABLE IF NOT EXISTS payment_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id     TEXT UNIQUE,
+  event_type   TEXT,
+  order_id     TEXT,
+  payment_id   TEXT,
+  status       TEXT,
+  verified     INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT,
+  received_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_events (order_id, received_at DESC);
 
 -- Pengaturan harga per zona (admin-editable, M3).
 CREATE TABLE IF NOT EXISTS zone_prices (

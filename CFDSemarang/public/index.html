@@ -4,224 +4,273 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CFDSemarang — Sewa Lapak Car Free Day Semarang</title>
-  <meta name="description" content="Pilih dan pesan lapak untuk berjualan di Car Free Day Semarang setiap Minggu pagi. Peta interaktif zona A–D, bayar via QRIS, e-t langsung.">
+  <meta name="description" content="Pilih dan pesan lapak untuk berjualan di Car Free Day Semarang setiap Minggu pagi. Peta interaktif zona A–D, bayar via QRIS, e-tiket langsung.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="assets/lambang-semarang.svg">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="app-body">
 
-  <!-- ============ HEADER ============ -->
-  <header class="site-header">
-    <div class="brand">
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar">
+    <button class="icon-btn" id="sidebarToggle" type="button" aria-label="Buka atau tutup menu" aria-expanded="true" aria-controls="sidebar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <a class="brand" href="index.html">
       <img src="assets/lambang-semarang.svg" alt="Lambang Kota Semarang" class="brand-logo">
       <div class="brand-text">
         <strong>CFDSemarang</strong>
         <span>Lapak Car Free Day Semarang</span>
       </div>
+    </a>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-actions">
+      <a class="btn btn-ghost btn-xs" href="#cek-pesanan">Cek Pesanan</a>
+      <a class="btn btn-primary btn-xs" href="#peta">Pesan Lapak</a>
     </div>
-    <nav class="top-nav">
-      <a href="#peta">Peta Lapak</a>
-      <a href="#cara">Cara Pesan</a>
-      <a href="#cek-pesanan">Cek Pesanan</a>
-      <a href="#faq">FAQ</a>
-    </nav>
   </header>
 
-  <!-- ============ HERO ============ -->
-  <section class="hero">
-    <div class="hero-copy">
-      <p class="hero-kicker">Setiap Minggu · 06.00–10.00 WIB</p>
-      <h1>Punya lapak bagus di Car Free Day Semarang,<br>tinggal pilih di peta.</h1>
-      <p class="hero-sub">
-        Lihat peta koridor CFD — Simpang Lima sampai Tugu Muda — klik spot 3×3 m
-        yang kosong, pesan, bayar QRIS. Selesai dalam 5 menit.
+  <!-- ============ SIDEBAR (YouTube-style, collapsible) ============ -->
+  <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+    <nav class="sidebar-nav">
+      <a href="#hero" class="sidebar-item active">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        <span class="sidebar-label">Beranda</span>
+      </a>
+      <a href="#pesan" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
+        <span class="sidebar-label">Pilih Minggu</span>
+      </a>
+      <a href="#peta" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>
+        <span class="sidebar-label">Peta Lapak</span>
+      </a>
+      <a href="#cek-pesanan" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></svg>
+        <span class="sidebar-label">Cek Pesanan</span>
+      </a>
+      <a href="#cara" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v.01M11 12h1v4h1"/></svg>
+        <span class="sidebar-label">Cara Pesan</span>
+      </a>
+      <a href="#faq" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7v.5"/><path d="M12 17h.01"/></svg>
+        <span class="sidebar-label">FAQ</span>
+      </a>
+    </nav>
+    <div class="sidebar-section">Pengelola</div>
+    <nav class="sidebar-nav">
+      <a href="admin.html" rel="nofollow" class="sidebar-item">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 15h.01M12 15h.01"/></svg>
+        <span class="sidebar-label">Panel Admin</span>
+      </a>
+    </nav>
+    <div class="sidebar-foot">
+      <a class="sidebar-item" href="https://wa.me/6281232793825" id="waFabSide" target="_blank" rel="noopener">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.6A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+        <span class="sidebar-label">Chat Admin</span>
+      </a>
+    </div>
+  </aside>
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Tutup menu" hidden></button>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main-content">
+    <div class="page-wide">
+
+      <p class="sandbox-banner" id="sandboxBanner" role="status" hidden>
+        Mode uji aktif — pembayaran QRIS tidak memakai uang nyata.
       </p>
-      <a href="#peta" class="btn btn-primary">Pilih Lapak Sekarang</a>
-      <p class="hero-note">Tanpa login · e-tiket langsung ke HP kamu</p>
-    </div>
 
-    <!-- Click-to-play YouTube: loads nothing until clicked (fast + light) -->
-    <div class="hero-video" data-yt="6k6N3AoKd4s" role="button" tabindex="0"
-         aria-label="Putar video suasana Car Free Day Simpang Lima Semarang">
-      <img src="https://i.ytimg.com/vi/6k6N3AoKd4s/hqdefault.jpg" alt="Suasana Car Free Day Simpang Lima Semarang" loading="lazy">
-      <span class="play-badge">▶ Lihat suasana CFD</span>
-    </div>
-  </section>
+      <!-- ============ HERO ============ -->
+      <section class="hero" id="hero">
+        <div class="hero-copy">
+          <p class="hero-kicker">Setiap Minggu · 06.00–10.00 WIB</p>
+          <h1>Punya lapak bagus di Car Free Day Semarang, tinggal pilih di peta.</h1>
+          <p class="hero-sub">
+            Lihat peta koridor CFD — Simpang Lima sampai Tugu Muda — klik spot 3×3 m
+            yang kosong, pesan, bayar QRIS. Selesai dalam hitungan menit.
+          </p>
+          <a href="#peta" class="btn btn-primary">Pilih Lapak Sekarang</a>
+          <p class="hero-note">Tanpa login · e-tiket langsung ke HP kamu</p>
+        </div>
+        <div class="hero-video" data-yt="6k6N3AoKd4s" role="button" tabindex="0"
+             aria-label="Putar video suasana Car Free Day Simpang Lima Semarang">
+          <img src="https://i.ytimg.com/vi/6k6N3AoKd4s/hqdefault.jpg" alt="Suasana Car Free Day Simpang Lima Semarang" loading="lazy">
+          <span class="play-badge">▶ Lihat suasana CFD</span>
+        </div>
+      </section>
 
-  <!-- ============ SUNDAY PICKER ============ -->
-  <section class="section" id="pesan">
-    <div class="section-head">
-      <h2>1 · Pilih minggunya dulu</h2>
-      <p>Kalender menampilkan hari Minggu saja. Pemesanan buka Senin dan tutup Sabtu 18.00 WIB.</p>
-    </div>
-    <div class="sunday-strip" id="sundayStrip" aria-label="Kalender pilih hari Minggu"></div>
-  </section>
+      <!-- ============ WORKSPACE: MAP + BOOKING PANEL ============ -->
+      <section class="section" id="pesan">
+        <div class="section-head">
+          <h2>Pesan lapak</h2>
+          <p>Pilih minggu, klik lapak kosong di peta, isi data singkat. Pemesanan buka Senin dan tutup Sabtu 18.00 WIB.</p>
+        </div>
 
-  <!-- ============ MAP ============ -->
-  <section class="section section-map" id="peta">
-    <div class="section-head">
-      <h2>2 · Peta lapak koridor CFD</h2>
-      <p>Klik titik lapak (kotak kuning) untuk melihat detail dan memilihnya. Skema peta tidak berskala.</p>
-    </div>
+        <div class="howto" id="cara">
+          <h3>Cara pesan</h3>
+          <ol class="steps steps-compact">
+            <li><strong>Pilih minggu &amp; lapak</strong> di peta.</li>
+            <li><strong>Isi data singkat</strong> — nama, jenis usaha, nomor WhatsApp.</li>
+            <li><strong>Bayar via QRIS</strong> — scan pakai aplikasi apa pun.</li>
+            <li><strong>E-tiket muncul</strong> — tunjukkan QR di lapak saat Minggu pagi.</li>
+          </ol>
+          <p class="note">Pemilik lapak wajib mengurus <em>Izin Pemeriahan Car Free Day</em> dari DLH Kota Semarang.</p>
+        </div>
 
-    <div class="map-legend">
-      <span class="legend-item"><i class="dot dot-free"></i> Tersedia</span>
-      <span class="legend-item"><i class="dot dot-pending"></i> Menunggu bayar</span>
-      <span class="legend-item"><i class="dot dot-sold"></i> Terisi</span>
-      <span class="legend-item"><i class="dot dot-yours"></i> Pesanan kamu</span>
-    </div>
+        <div class="workspace">
+          <!-- LEFT: calendar + map -->
+          <div class="panel-card" id="peta">
+            <div id="sundayStrip" aria-label="Kalender pilih hari Minggu"></div>
 
-    <div class="map-wrap">
-      <svg id="cfdMap" viewBox="0 0 820 1560" role="img" aria-label="Peta skematis koridor Car Free Day Semarang"></svg>
-    </div>
+            <div class="map-toolbar" style="margin-top:16px">
+              <div class="zone-filter" id="zoneFilter" role="group" aria-label="Filter zona lapak">
+                <button type="button" class="zone-chip active" data-zone="">Semua</button>
+                <button type="button" class="zone-chip" data-zone="A">Zona A</button>
+                <button type="button" class="zone-chip" data-zone="B">Zona B</button>
+                <button type="button" class="zone-chip" data-zone="C">Zona C</button>
+                <button type="button" class="zone-chip" data-zone="D">Zona D</button>
+              </div>
+            </div>
 
-    <p class="map-caption">Zona A Simpang Lima · Zona B DP Mall · Zona C Tugu Muda/Lawang Sewu · Zona D Jl. Pahlawan</p>
-  </section>
+            <div class="map-legend" style="margin-bottom:10px">
+              <span class="legend-item"><i class="dot dot-free"></i> Tersedia</span>
+              <span class="legend-item"><i class="dot dot-pending"></i> Menunggu bayar</span>
+              <span class="legend-item"><i class="dot dot-sold"></i> Terisi</span>
+              <span class="legend-item"><i class="dot dot-yours"></i> Pesanan kamu</span>
+              <span class="legend-item"><i class="dot dot-expired"></i> Lewat</span>
+            </div>
 
-  <!-- ============ HOW IT WORKS ============ -->
-  <section class="section" id="cara">
-    <div class="section-head">
-      <h2>3 · Cara pesan</h2>
-    </div>
-    <ol class="steps">
-      <li><strong>Pilih minggu &amp; lapak</strong> di peta di atas.</li>
-      <li><strong>Isi data singkat</strong> — nama, jenis usaha, nomor WhatsApp. Tanpa daftar akun.</li>
-      <li><strong>Bayar via QRIS</strong> — scan pakai aplikasi apa pun. Lapak mengunci 15 menit selama menunggu bayar.</li>
-      <li><strong>E-tiket muncul</strong> — simpan tautannya, tunjukkan QR di lapak saat Minggu pagi.</li>
-    </ol>
-    <p class="note">Pemilik lapak wajib mengurus <em>Izin Pemeriahan Car Free Day</em> dari Dinas Lingkungan Hidup Kota Semarang — lihat FAQ.</p>
-  </section>
+            <div class="map-wrap">
+              <svg id="cfdMap" viewBox="0 0 820 1560" role="img" aria-label="Peta skematis koridor Car Free Day Semarang"></svg>
+            </div>
+            <p class="map-caption">Zona A Simpang Lima · Zona B DP Mall · Zona C Tugu Muda/Lawang Sewu · Zona D Jl. Pahlawan</p>
+          </div>
 
-  <!-- ============ CEK PESANAN ============ -->
-  <section id="cek-pesanan" class="section">
-    <div class="section-head">
-      <h2>Cek status pesanan</h2>
-      <p>Masukkan kode booking untuk melihat detail lengkap pesanan yang sudah kamu buat.</p>
-    </div>
-    <div id="lastOrderCard" class="check-card last-order-card" hidden></div>
-    <form id="checkOrderForm" class="check-order-form" novalidate>
-      <label for="checkCode">Kode booking
-        <input id="checkCode" name="code" type="text" placeholder="Contoh: CFS-A-W05-AB12" autocomplete="off" required>
-      </label>
-      <button type="submit" class="btn btn-primary" id="checkOrderBtn">Cek pesanan</button>
-    </form>
-    <p class="small" id="checkOrderMsg" hidden></p>
-    <div id="checkOrderResult" class="check-result" hidden></div>
-  </section>
+          <!-- RIGHT: sticky booking panel -->
+          <aside class="panel-card booking-panel" id="bookingPanel" aria-label="Formulir pesanan">
+            <h2>Pesan lapak</h2>
 
-  <!-- ============ FAQ ============ -->
-  <section class="section" id="faq">
-    <div class="section-head">
-      <h2>FAQ</h2>
-    </div>
-    <div class="faq">
-      <details>
-        <summary>CFD Semarang di mana dan jam berapa?</summary>
-        <p>Setiap Minggu pagi ± 06.00–09.00/10.00 WIB di koridor Simpang Lima — Jl. Pemuda — Tugu Muda (dan Jl. Pahlawan). Sumber: PPID Kota Semarang.</p>
-      </details>
-      <details>
-        <summary>Apakah saya perlu izin untuk berjualan?</summary>
-        <p>Ya. Pedagang/lapak di area CFD perlu <em>Izin Pemeriahan Car Free Day</em> dari Dinas Lingkungan Hidup Kota Semarang (surat permohonan ditujukan ke Kepala DLH). Pesan lapak dulu di sini, lalu urus izinnya.</p>
-      </details>
-      <details>
-        <summary>Ukuran lapak berapa?</summary>
-        <p>3 × 3 meter per spot, menghadap sisi jalan. Jalur pejalan tetap dibebaskan.</p>
-      </details>
-      <details>
-        <summary>Kalau sudah bayar lalu batal?</summary>
-        <p>Batalkan sebelum Sabtu 18.00 WIB → dana kembali sesuai kebijakan refund. Setelah itu lapak dianggap terpakai. Kamu bisa cek detail pesananmu lewat menu <a href="#cek-pesanan">Cek Pesanan</a>.</p>
-      </details>
-      <details>
-        <summary>Apakah ini situs resmi pemerintah?</summary>
-        <p>Bukan. CFDSemarang adalah layanan independen pemesanan lapak CFD dan tidak berafiliasi dengan Pemerintah Kota Semarang. Lambang kota dipakai sebagai identitas wilayah (domain publik).</p>
-      </details>
-    </div>
-  </section>
+            <div id="panelEmpty">
+              <p class="panel-hint">Klik lapak kosong (kotak kuning) di peta untuk mulai memesan. Klik lapak terisi untuk melihat statusnya.</p>
+              <div class="type-breakdown">
+                <span class="type-chip">1 · Pilih minggu</span>
+                <span class="type-chip">2 · Klik lapak</span>
+                <span class="type-chip">3 · Isi data &amp; bayar</span>
+              </div>
+            </div>
 
-  <!-- ============ FOOTER ============ -->
-  <footer class="site-footer">
-    <p><strong>CFDSemarang</strong> — lapak CFD Semarang, setiap Minggu pagi.</p>
-    <p class="small">
-      Video suasana: YouTube <a href="https://www.youtube.com/watch?v=6k6N3AoKd4s" rel="noopener" target="_blank">4K Simpang Lima CFD</a> ·
-      Lambang kota: <a href="https://commons.wikimedia.org/wiki/File:Seal_of_the_City_of_Semarang.svg" rel="noopener" target="_blank">Wikimedia Commons (domain publik)</a><br>
-      Bukan situs resmi Pemerintah Kota Semarang. ·
-      <a href="admin.html" rel="nofollow">Panel admin</a>
-    </p>
-  </footer>
+            <div id="panelDetail" hidden>
+              <p class="panel-hint panel-status" id="panelStatus"></p>
+              <a class="btn btn-ghost btn-block" id="panelWa" href="#" target="_blank" rel="noopener" hidden>Tanya admin ↗</a>
 
-  <!-- ============ SPOT POPUP ============ -->
-  <div class="popup-backdrop" id="spotPopup" hidden>
-    <div class="popup" role="dialog" aria-modal="true" aria-labelledby="spotTitle">
-      <button class="popup-close" id="popupClose" aria-label="Tutup">×</button>
-      <p class="popup-zone" id="popupZone"></p>
-      <h3 id="spotTitle"></h3>
-      <dl class="spot-facts">
-        <div><dt>Ukuran</dt><dd>3 × 3 m</dd></div>
-        <div><dt>Jadwal</dt><dd id="spotDate"></dd></div>
-        <div><dt>Harga</dt><dd id="spotPrice"></dd></div>
-        <div><dt>Status</dt><dd id="spotStatus"></dd></div>
-      </dl>
-      <div class="popup-actions">
-        <button class="btn btn-primary" id="chooseBtn">Pilih tempat ini</button>
-        <a class="btn btn-wa" id="askWaBtn" href="#" target="_blank" rel="noopener">Tanya admin ↗</a>
-      </div>
-    </div>
-  </div>
+              <form id="bookForm" hidden>
+                <p class="small muted" id="bookSpotLabel" style="margin:0 0 10px;font-weight:700"></p>
+                <label>Nama / nama dagang
+                  <input type="text" id="fName" required maxlength="60" placeholder="cth. Warung Bu Sri" autocomplete="name">
+                </label>
+                <fieldset class="chip-field">
+                  <legend>Jenis usaha</legend>
+                  <div class="chip-group" id="fType">
+                    <label class="chip"><input type="radio" name="type" value="Kuliner"><span>Kuliner</span></label>
+                    <label class="chip"><input type="radio" name="type" value="Fashion"><span>Fashion</span></label>
+                    <label class="chip"><input type="radio" name="type" value="Kerajinan"><span>Kerajinan</span></label>
+                    <label class="chip"><input type="radio" name="type" value="Jasa / layanan"><span>Jasa</span></label>
+                    <label class="chip"><input type="radio" name="type" value="Lainnya"><span>Lainnya</span></label>
+                  </div>
+                </fieldset>
+                <label>Nomor WhatsApp
+                  <input type="tel" id="fWa" required pattern="[0-9+ ]{9,16}" placeholder="08xxxxxxxxxx" autocomplete="tel">
+                </label>
+                <fieldset class="pay-methods">
+                  <legend>Metode pembayaran</legend>
+                  <label class="pay-option">
+                    <input type="radio" name="payment_method" value="qris" checked>
+                    <span><strong id="gwQrisLabel">QRIS</strong><small>Bayar otomatis via QRIS. Biaya layanan ditampilkan saat checkout.</small></span>
+                  </label>
+                  <label class="pay-option">
+                    <input type="radio" name="payment_method" value="transfer">
+                    <span><strong>Transfer manual</strong><small>Konfirmasi pembayaran lewat WhatsApp admin.</small></span>
+                  </label>
+                </fieldset>
+                <p class="small muted" id="payMethodHint">Jika QRIS gagal dibuat, sistem otomatis fallback ke transfer manual.</p>
+                <button type="submit" class="btn btn-primary btn-block" id="bookSubmit">Pesan &amp; Bayar</button>
+                <p class="small muted" style="margin:10px 0 0">Dengan menekan <strong>Pesan &amp; Bayar</strong>, kamu menyetujui data (nama &amp; WA) dipakai untuk pengelolaan lapak ini.</p>
+              </form>
+            </div>
+          </aside>
+        </div>
+      </section>
 
-  <!-- ============ BOOKING MODAL ============ -->
-  <div class="popup-backdrop" id="bookModal" hidden>
-    <div class="popup" role="dialog" aria-modal="true" aria-labelledby="bookTitle">
-      <button class="popup-close" id="bookClose" aria-label="Tutup">×</button>
-      <h3 id="bookTitle">Data penyewa</h3>
-      <p class="muted" id="bookSpotLabel"></p>
-      <form id="bookForm">
-        <label>Nama / nama dagang
-          <input type="text" id="fName" required maxlength="60" placeholder="cth. Warung Bu Sri">
-        </label>
-        <label>Jenis usaha
-          <select id="fType" required>
-            <option value="" disabled selected>Pilih…</option>
-            <option>Kuliner</option>
-            <option>Fashion</option>
-            <option>Kerajinan</option>
-            <option>Jasa / layanan</option>
-            <option>Lainnya</option>
-          </select>
-        </label>
-        <label>Nomor WhatsApp
-          <input type="tel" id="fWa" required pattern="[0-9+ ]{9,16}" placeholder="08xxxxxxxxxx">
-        </label>
-        <fieldset class="pay-methods">
-          <legend>Metode pembayaran</legend>
-          <label class="pay-option">
-            <input type="radio" name="payment_method" value="qris" checked>
-            <span><strong>QRIS</strong><small>Bayar otomatis via QRIS.</small></span>
-          </label>
-          <label class="pay-option">
-            <input type="radio" name="payment_method" value="transfer">
-            <span><strong>Transfer manual</strong><small>Konfirmasi pembayaran lewat WhatsApp admin.</small></span>
-          </label>
-        </fieldset>
-        <p class="small muted" id="payMethodHint">Jika QRIS gagal dibuat, sistem otomatis fallback ke transfer manual.</p>
-        <label class="consent">
-          <input type="checkbox" id="fConsent" required>
-          <span>Saya setuju data (nama &amp; WA) dipakai untuk pengelolaan lapak ini.</span>
-        </label>
-        <button type="submit" class="btn btn-primary btn-block" id="bookSubmit">Buat pesanan</button>
-        <p class="muted small">QRIS diproses lewat Midtrans. Transfer manual dikonfirmasi admin via WhatsApp.</p>
-      </form>
+      <!-- ============ CHECK ORDER ============ -->
+      <section id="cek-pesanan" class="section">
+          <div class="section-head">
+            <h2>Cek status pesanan</h2>
+            <p>Masukkan kode booking untuk melihat detail lengkap pesanan.</p>
+          </div>
+          <div id="lastOrderCard" class="check-card last-order-card" hidden></div>
+          <form id="checkOrderForm" class="check-order-form" novalidate>
+            <label for="checkCode">Kode booking
+              <input id="checkCode" name="code" type="text" placeholder="Contoh: CFS-A-W05-AB12" autocomplete="off" required>
+            </label>
+            <button type="submit" class="btn btn-primary" id="checkOrderBtn">Cek pesanan</button>
+          </form>
+          <p class="small" id="checkOrderMsg" hidden></p>
+          <div id="checkOrderResult" class="check-result" hidden></div>
+        </section>
+
+      <!-- ============ FAQ ============ -->
+      <section class="section" id="faq">
+        <div class="section-head">
+          <h2>FAQ</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>CFD Semarang di mana dan jam berapa?</summary>
+            <p>Setiap Minggu pagi ± 06.00–09.00/10.00 WIB di koridor Simpang Lima — Jl. Pemuda — Tugu Muda (dan Jl. Pahlawan). Sumber: PPID Kota Semarang.</p>
+          </details>
+          <details>
+            <summary>Apakah saya perlu izin untuk berjualan?</summary>
+            <p>Ya. Pedagang/lapak di area CFD perlu <em>Izin Pemeriahan Car Free Day</em> dari Dinas Lingkungan Hidup Kota Semarang (surat permohonan ditujukan ke Kepala DLH). Pesan lapak dulu di sini, lalu urus izinnya.</p>
+          </details>
+          <details>
+            <summary>Ukuran lapak berapa?</summary>
+            <p>3 × 3 meter per spot, menghadap sisi jalan. Jalur pejalan tetap dibebaskan.</p>
+          </details>
+          <details>
+            <summary>Kalau sudah bayar lalu batal?</summary>
+            <p>Batalkan sebelum Sabtu 18.00 WIB → dana kembali sesuai kebijakan refund. Setelah itu lapak dianggap terpakai. Kamu bisa cek detail pesananmu lewat menu <a href="#cek-pesanan">Cek Pesanan</a>.</p>
+          </details>
+          <details>
+            <summary>Apakah ini situs resmi pemerintah?</summary>
+            <p>Bukan. CFDSemarang adalah layanan independen pemesanan lapak CFD dan tidak berafiliasi dengan Pemerintah Kota Semarang. Lambang kota dipakai sebagai identitas wilayah (domain publik).</p>
+          </details>
+        </div>
+      </section>
+
+      <!-- ============ FOOTER ============ -->
+      <footer class="site-footer">
+        <p><strong>CFDSemarang</strong> — lapak CFD Semarang, setiap Minggu pagi.</p>
+        <p class="small">
+          Video suasana: YouTube <a href="https://www.youtube.com/watch?v=6k6N3AoKd4s" rel="noopener" target="_blank">4K Simpang Lima CFD</a> ·
+          Lambang kota: <a href="https://commons.wikimedia.org/wiki/File:Seal_of_the_City_of_Semarang.svg" rel="noopener" target="_blank">Wikimedia Commons (domain publik)</a><br>
+          Bukan situs resmi Pemerintah Kota Semarang. ·
+          <a href="admin.html" rel="nofollow">Panel admin</a>
+        </p>
+      </footer>
     </div>
-  </div>
+  </main>
 
   <!-- ============ FLOATING WHATSAPP ============ -->
-  <!-- TODO(user): ganti nomor admin di js/config.js (waMeNumber) -->
   <a class="wa-fab" id="waFab" href="#" target="_blank" rel="noopener" aria-label="Chat admin via WhatsApp">
     <svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">
       <path d="M16 3C9.4 3 4 8.4 4 15c0 2.1.6 4.1 1.6 5.9L4 29l8.3-1.6c1.7.9 3.6 1.4 5.7 1.4h.1c6.6 0 12-5.4 12-12S22.6 3 16 3zm0 21.9c-1.8 0-3.5-.5-5-1.4l-.4-.2-4.4.9.9-4.3-.3-.4C6 18.2 5.5 16.6 5.5 15 5.5 9.2 10.2 4.5 16 4.5S26.5 9.2 26.5 15 21.8 24.9 16 24.9zm5.5-7.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.6-.1-.2-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.2-.3-.2-.5-.3z"/>
     </svg>
   </a>
 
-  <!-- ============ TOAST ============ -->
   <div id="toast" class="toast" hidden></div>
 
   <script src="js/config.js"></script>
