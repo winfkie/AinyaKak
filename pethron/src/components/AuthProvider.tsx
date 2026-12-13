@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   createContext,
@@ -10,8 +10,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { User } from "@supabase/supabase-js";
 import AuthModal from "./AuthModal";
-import { getAccount, logoutAccount } from "@/lib/store";
+import { getSupabaseClient } from "@/lib/supabase";
+import { getAccount, saveAccount } from "@/lib/store";
 import type { UserAccount } from "@/lib/types";
 
 type AuthMode = "login" | "register";
@@ -23,11 +25,37 @@ interface AuthContextValue {
   authMode: AuthMode | null;
   openAuth: (mode?: AuthMode, onSuccess?: () => void) => void;
   closeAuth: () => void;
-  logout: () => void;
-  refresh: () => void;
+  logout: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function mapSupabaseUser(user: User | null): UserAccount | null {
+  if (!user || !user.email) return null;
+  const metaName =
+    typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()
+        ? user.user_metadata.name.trim()
+        : user.email.split("@")[0];
+
+  const parsedTime = user.created_at ? Date.parse(user.created_at) : NaN;
+  const createdAt = Number.isFinite(parsedTime) ? parsedTime : Date.now();
+  const existing = getAccount();
+  const sameUser = existing && existing.email.toLowerCase() === user.email.toLowerCase();
+
+  return {
+    id: user.id,
+    name: metaName,
+    email: user.email,
+    password: sameUser ? existing.password : "",
+    plan: sameUser ? existing.plan : "free",
+    sessions: sameUser ? existing.sessions : [],
+    guestMigrated: sameUser ? existing.guestMigrated : false,
+    createdAt,
+  };
+}
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
@@ -41,21 +69,54 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const pendingRef = useRef<(() => void) | null>(null);
 
-  const refresh = useCallback(() => {
-    setAccount(getAccount());
+  const syncUser = useCallback((user: User | null) => {
+    const mapped = mapSupabaseUser(user);
+    if (mapped) {
+      saveAccount(mapped);
+    }
+    setAccount(mapped);
   }, []);
 
+  const refresh = useCallback(async () => {
+    try {
+      const supabase = getSupabaseClient();
+      const { data, error } = await supabase.auth.getSession();
+      if (error) {
+        setAccount(null);
+        return;
+      }
+      syncUser(data.session?.user ?? null);
+    } catch {
+      setAccount(null);
+    }
+  }, [syncUser]);
+
   useEffect(() => {
-    refresh();
-    setReady(true);
-    const onChange = () => refresh();
-    window.addEventListener("pethron:sessions-changed", onChange);
-    window.addEventListener("storage", onChange);
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+
+    (async () => {
+      await refresh();
+      if (active) setReady(true);
+
+      try {
+        const supabase = getSupabaseClient();
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!active) return;
+          syncUser(session?.user ?? null);
+          setReady(true);
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      } catch {
+        if (active) setReady(true);
+      }
+    })();
+
     return () => {
-      window.removeEventListener("pethron:sessions-changed", onChange);
-      window.removeEventListener("storage", onChange);
+      active = false;
+      if (unsubscribe) unsubscribe();
     };
-  }, [refresh]);
+  }, [refresh, syncUser]);
 
   const openAuth = useCallback((mode: AuthMode = "login", onSuccess?: () => void) => {
     pendingRef.current = onSuccess ?? null;
@@ -67,13 +128,18 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     setAuthMode(null);
   }, []);
 
-  const logout = useCallback(() => {
-    logoutAccount();
-    refresh();
-  }, [refresh]);
+  const logout = useCallback(async () => {
+    try {
+      const supabase = getSupabaseClient();
+      await supabase.auth.signOut();
+    } finally {
+      setAccount(null);
+      window.dispatchEvent(new Event("pethron:sessions-changed"));
+    }
+  }, []);
 
-  const handleSuccess = useCallback(() => {
-    refresh();
+  const handleSuccess = useCallback(async () => {
+    await refresh();
     const cb = pendingRef.current;
     pendingRef.current = null;
     setAuthMode(null);

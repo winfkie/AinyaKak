@@ -9,5 +9,10 @@
   "assets": {
     "binding": "ASSETS",
     "directory": ".open-next/assets"
+  },
+  "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://pethron.cyraptoryoa.workers.dev",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://cdqfpzccivvaohldtgcm.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_9Pu65yNWK_bXhXNw1QqheQ_YR4xrn-j"
   }
 }
