@@ -1,4 +1,4 @@
-import { ESSAY_TYPES, MIN_ESSAY_CHARS, SCHOLARSHIPS } from "./types";
+import { ESSAY_TYPES, MAX_WORDS, MIN_ESSAY_CHARS, MIN_WORDS, SCHOLARSHIPS } from "./types";
 import type { EssayRequest, EssayType, InterviewSetup, Scholarship } from "./types";
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -36,8 +36,18 @@ export function readEssayRequest(body: unknown): Parsed<EssayRequest> {
     };
   }
 
-  if (essay.length > 20_000) {
-    return { ok: false, error: "Teks esai terlalu panjang. Maksimal 20.000 karakter." };
+  const words = essay ? essay.split(/\s+/).length : 0;
+  if (words < MIN_WORDS) {
+    return {
+      ok: false,
+      error: `Esai baru ${words} kata. Minimal ${MIN_WORDS} kata agar penilaian bermakna.`,
+    };
+  }
+  if (words > MAX_WORDS) {
+    return {
+      ok: false,
+      error: `Esai ${words} kata. Maksimal ${MAX_WORDS} kata — ringkas bagian yang tidak menambah bukti.`,
+    };
   }
 
   return {

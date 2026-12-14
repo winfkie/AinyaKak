@@ -1,7 +1,20 @@
-export const PRICE_IDR = 25_000;
+export const PRICE_SESSION = 15_000;
+export const PRICE_SPRINT = 49_000;
+export const PRICE_IDR = PRICE_SESSION;
+
+export const SPRINT_DAYS = 30;
+export const SPRINT_ESSAY_CREDITS = 10;
+export const SPRINT_INTERVIEW_CREDITS = 6;
+
+export const FREE_ESSAY_TRIES = 1;
 export const FREE_INTERVIEW_QUESTIONS = 2;
 export const TOTAL_INTERVIEW_QUESTIONS = 7;
+
+export const MIN_WORDS = 100;
+export const MAX_WORDS = 1_500;
 export const MIN_ESSAY_CHARS = 120;
+export const MAX_ANSWER_CHARS = 1_000;
+export const MAX_BACKGROUND_CHARS = 4_000;
 
 export const SCHOLARSHIPS = [
   "LPDP",
@@ -116,12 +129,15 @@ export interface InterviewSessionView {
   locked: boolean;
 }
 
-export type OrderProduct = "essay" | "interview";
+/** Produk berbayar: buka satu sesi, atau paket sprint bulanan. */
+export type OrderProduct = "session" | "sprint";
+export type SessionKind = "essay" | "interview";
 export type OrderStatus = "PENDING" | "PAID" | "EXPIRED" | "FAILED";
 
 export interface OrderView {
   id: string;
   product: OrderProduct;
+  kind?: SessionKind;
   amount: number;
   status: OrderStatus;
   createdAt: string;

@@ -18,7 +18,7 @@
   }
 
   ::selection {
-    background-color: #1e3a8a;
+    background-color: #2563eb;
     color: #ffffff;
   }
 
@@ -35,42 +35,42 @@
 
 @layer components {
   .card {
-    @apply rounded-[20px] border border-slate-200/80 bg-white shadow-card;
+    @apply rounded-2xl border border-line bg-white shadow-card;
   }
 
   .label {
-    @apply mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-700;
+    @apply mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-zinc-700;
   }
 
   .field {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition
-      placeholder:text-slate-400 hover:border-slate-300 focus:border-navy focus:ring-4 focus:ring-navy/10;
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition
+      placeholder:text-zinc-400 hover:border-zinc-300 focus:border-cobalt focus:ring-4 focus:ring-cobalt/10;
+    box-shadow: inset 0 1px 2px rgba(9, 9, 11, 0.03);
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-gradient-to-b from-[#2749A3] to-[#1B3378]
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-carbon
       px-4 py-2.5 text-sm font-semibold text-white shadow-navy transition
-      hover:from-[#2A4EAE] hover:to-[#1A3172] active:translate-y-px
+      hover:bg-zinc-800 active:translate-y-px
       disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
 
   .btn-accent {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#07A876] to-[#047857]
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-cobalt
       px-4 py-2.5 text-sm font-semibold text-white shadow-accent transition
-      hover:from-[#08B57F] hover:to-[#058A63] active:translate-y-px
+      hover:bg-blue-700 active:translate-y-px
       disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5
-      text-sm font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition
-      hover:border-slate-300 hover:bg-slate-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5
+      text-sm font-semibold text-zinc-700 shadow-[0_1px_2px_rgba(9,9,11,0.04)] transition
+      hover:border-zinc-300 hover:bg-zinc-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs
-      font-medium text-slate-600;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-xs
+      font-medium text-zinc-600;
   }
 
   .section-title {
@@ -78,16 +78,16 @@
   }
 
   .eyebrow {
-    @apply text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-500;
   }
 
   .step {
-    @apply grid h-7 w-7 place-items-center rounded-lg border border-slate-200 bg-white font-mono text-[11px]
-      font-semibold text-slate-500;
+    @apply grid h-7 w-7 place-items-center rounded-lg border border-line bg-white font-mono text-[11px]
+      font-semibold text-zinc-500;
   }
 
   .rule {
-    @apply h-px w-full bg-gradient-to-r from-transparent via-slate-200 to-transparent;
+    @apply h-px w-full bg-gradient-to-r from-transparent via-line to-transparent;
   }
 }
 
@@ -100,7 +100,7 @@
 
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: #d4d4d8 transparent;
   }
 
   .scroll-thin::-webkit-scrollbar {
@@ -109,22 +109,22 @@
   }
 
   .scroll-thin::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
+    background-color: #d4d4d8;
     border-radius: 9999px;
     border: 2px solid #ffffff;
   }
 
   .grid-paper {
     background-image:
-      linear-gradient(to right, rgba(30, 58, 138, 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(30, 58, 138, 0.06) 1px, transparent 1px);
+      linear-gradient(to right, rgba(24, 24, 27, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(24, 24, 27, 0.05) 1px, transparent 1px);
     background-size: 32px 32px;
   }
 
   .hero-wash {
     background:
-      radial-gradient(760px 420px at 8% -20%, rgba(30, 58, 138, 0.12), transparent 62%),
-      radial-gradient(680px 380px at 92% -10%, rgba(5, 150, 105, 0.12), transparent 66%),
+      radial-gradient(720px 400px at 8% -20%, rgba(37, 99, 235, 0.1), transparent 62%),
+      radial-gradient(640px 360px at 92% -10%, rgba(24, 24, 27, 0.06), transparent 66%),
       linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0) 78%);
   }
 

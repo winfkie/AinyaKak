@@ -10,12 +10,19 @@ const config: Config = {
     extend: {
       colors: {
         canvas: "#F8FAFC",
-        navy: "#1E3A8A",
-        "navy-deep": "#14275E",
-        "navy-soft": "#EEF2FA",
+        carbon: "#18181B",
+        cobalt: "#2563EB",
+        "cobalt-soft": "#EFF6FF",
+        line: "#E4E4E7",
+        muted: "#52525B",
+        crimson: "#E11D48",
+        "crimson-soft": "#FFF1F2",
+        navy: "#2563EB",
+        "navy-deep": "#18181B",
+        "navy-soft": "#EFF6FF",
         emerald: "#059669",
         "emerald-deep": "#047857",
-        ink: "#0F172A",
+        ink: "#09090B",
       },
       fontFamily: {
         sans: [
@@ -40,10 +47,10 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(15,23,42,0.04), 0 14px 32px -22px rgba(15,23,42,0.28)",
-        lift: "0 2px 6px rgba(15,23,42,0.05), 0 32px 64px -30px rgba(30,58,138,0.38)",
-        navy: "0 10px 26px -14px rgba(30,58,138,0.65), inset 0 1px 0 rgba(255,255,255,0.14)",
-        accent: "0 10px 26px -14px rgba(5,150,105,0.65), inset 0 1px 0 rgba(255,255,255,0.16)",
+        card: "0 1px 2px rgba(9,9,11,0.04), 0 14px 32px -24px rgba(9,9,11,0.22)",
+        lift: "0 2px 6px rgba(9,9,11,0.05), 0 32px 64px -32px rgba(9,9,11,0.28)",
+        navy: "0 10px 24px -16px rgba(24,24,27,0.55), inset 0 1px 0 rgba(255,255,255,0.12)",
+        accent: "0 10px 24px -16px rgba(37,99,235,0.6), inset 0 1px 0 rgba(255,255,255,0.16)",
       },
       keyframes: {
         "fade-up": {

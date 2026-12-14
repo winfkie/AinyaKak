@@ -32,7 +32,7 @@ export function ScoreRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#EDF1F7"
+          stroke="#E4E4E7"
           strokeWidth={stroke}
         />
         <circle
@@ -49,12 +49,12 @@ export function ScoreRing({
         />
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#1E3A8A" />
-            <stop offset="55%" stopColor="#2563A8" />
+            <stop offset="0%" stopColor="#2563EB" />
+            <stop offset="55%" stopColor="#2563EB" />
             <stop offset="100%" stopColor="#059669" />
           </linearGradient>
           <linearGradient id={glowId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#1E3A8A" stopOpacity="0.25" />
+            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.25" />
             <stop offset="100%" stopColor="#059669" stopOpacity="0.25" />
           </linearGradient>
         </defs>
@@ -86,7 +86,7 @@ export function Meter({
       ? "from-emerald to-[#34B98A]"
       : tone === "amber"
         ? "from-amber-500 to-amber-400"
-        : "from-navy to-[#3F6BC0]";
+        : "from-navy to-[#3B82F6]";
 
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/60">

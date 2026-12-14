@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { applyUnlockToken, askPanelist, buildReport, sessionView } from "@/lib/interview";
 import { getSession, saveSession } from "@/lib/store";
-import { FREE_INTERVIEW_QUESTIONS, PRICE_IDR, TOTAL_INTERVIEW_QUESTIONS } from "@/lib/types";
+import { getAuthUser } from "@/lib/supabase/server";
+import {
+  FREE_INTERVIEW_QUESTIONS,
+  MAX_ANSWER_CHARS,
+  PRICE_SESSION,
+  TOTAL_INTERVIEW_QUESTIONS,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,14 +30,23 @@ export async function POST(request: Request) {
   if (message.length < 2) {
     return NextResponse.json({ error: "Jawaban terlalu pendek." }, { status: 400 });
   }
-  if (message.length > 4000) {
-    return NextResponse.json({ error: "Jawaban terlalu panjang (maks 4000 karakter)." }, { status: 400 });
+  if (message.length > MAX_ANSWER_CHARS) {
+    return NextResponse.json(
+      { error: `Jawaban maksimal ${MAX_ANSWER_CHARS} karakter.` },
+      { status: 400 },
+    );
   }
 
   const session = getSession(sessionId);
   if (!session) {
     return NextResponse.json({ error: "Sesi wawancara tidak ditemukan. Mulai sesi baru." }, { status: 404 });
   }
+
+  const user = await getAuthUser();
+  if (session.userId && session.userId !== user?.id) {
+    return NextResponse.json({ error: "Sesi ini milik akun lain." }, { status: 403 });
+  }
+
   if (session.finished) {
     return NextResponse.json({ ok: true, done: true, report: session.report, session: sessionView(session) });
   }
@@ -44,11 +59,12 @@ export async function POST(request: Request) {
       locked: true,
       session: sessionView(session),
       paywall: {
-        product: "interview",
-        price: PRICE_IDR,
+        product: "session",
+        kind: "interview",
+        price: PRICE_SESSION,
         title: "Sesi gratis sudah habis",
         description: `Kamu sudah menjawab ${FREE_INTERVIEW_QUESTIONS} pertanyaan pertama. Buka sisa sesi untuk melanjutkan.`,
-        cta: `Lanjutkan Sesi Penuh (${TOTAL_INTERVIEW_QUESTIONS} Pertanyaan + Laporan Penilaian) — Rp${PRICE_IDR.toLocaleString("id-ID")}`,
+        cta: `Lanjutkan Sesi Penuh (${TOTAL_INTERVIEW_QUESTIONS} Pertanyaan + Laporan Penilaian) — Rp${PRICE_SESSION.toLocaleString("id-ID")}`,
       },
     });
   }

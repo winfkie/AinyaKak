@@ -6,6 +6,7 @@ export function orderView(order: Order): OrderView {
   return {
     id: order.id,
     product: order.product,
+    kind: order.kind,
     amount: order.amount,
     status: order.status,
     createdAt: order.createdAt,

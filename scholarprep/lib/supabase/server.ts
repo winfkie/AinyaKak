@@ -47,7 +47,14 @@ export async function getAuthUser(): Promise<AuthUser | null> {
   const supabase = await supabaseServer();
   if (!supabase) return null;
 
-  const { data, error } = await supabase.auth.getUser();
+  // Permintaan paralel bisa berlomba menyegarkan token (rotasi refresh token):
+  // percobaan kedua membaca cookie yang sudah diperbarui.
+  let result = await supabase.auth.getUser();
+  if (result.error || !result.data?.user?.email) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    result = await supabase.auth.getUser();
+  }
+  const { data, error } = result;
   if (error || !data?.user?.email) return null;
 
   const email = data.user.email;

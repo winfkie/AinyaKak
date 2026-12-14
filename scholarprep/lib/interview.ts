@@ -8,7 +8,7 @@ import {
 } from "./fallback";
 import { normalizeInterviewReport } from "./normalize";
 import { orderByToken, type InterviewSession, saveSession } from "./store";
-import type { InterviewReport, InterviewSessionView, InterviewSetup } from "./types";
+import type { InterviewReport, InterviewSessionView, InterviewSetup, InterviewTurn } from "./types";
 import { FREE_INTERVIEW_QUESTIONS, TOTAL_INTERVIEW_QUESTIONS } from "./types";
 
 export function sessionSetup(session: InterviewSession): InterviewSetup {
@@ -39,7 +39,9 @@ export function applyUnlockToken(session: InterviewSession, token: string | unde
   if (!token) return false;
 
   const order = orderByToken(token);
-  if (!order || order.status !== "PAID" || order.product !== "interview") return false;
+  const legacyProduct = (order as { product?: string } | undefined)?.product;
+  const isInterview = order?.kind === "interview" || legacyProduct === "interview";
+  if (!order || order.status !== "PAID" || !isInterview) return false;
   if (order.sessionId && order.sessionId !== session.id) return false;
 
   session.unlocked = true;
@@ -59,7 +61,7 @@ export async function askPanelist(
       const { text } = await chatCompletion(
         [
           { role: "system", content: INTERVIEW_SYSTEM_PROMPT },
-          { role: "user", content: interviewUserPrompt(setup, session.turns, focus) },
+          { role: "user", content: interviewUserPrompt(setup, windowTurns(session.turns), focus) },
         ],
         { temperature: 0.65, maxTokens: 420 },
       );
@@ -86,6 +88,19 @@ export async function askPanelist(
     focus,
     engine: "fallback",
   };
+}
+
+/** Sliding window: ringkasan singkat + maksimal 3 giliran terakhir agar prompt tetap ringkas. */
+function windowTurns(turns: InterviewTurn[]): InterviewTurn[] {
+  if (turns.length <= 4) return turns;
+  const head = turns[0];
+  const tail = turns.slice(-3);
+  const summary: InterviewTurn = {
+    role: "panelist",
+    content: `Ringkasan sesi sebelumnya: kandidat sudah menjawab ${turns.filter((t) => t.role === "candidate").length} pertanyaan. Fokus pada giliran terakhir.`,
+    at: head?.at ?? new Date().toISOString(),
+  };
+  return [summary, ...tail];
 }
 
 function lastCandidateAnswer(session: InterviewSession): string {

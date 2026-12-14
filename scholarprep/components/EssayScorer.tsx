@@ -1,526 +1,548 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { postJson } from "@/lib/client";
-import { supabaseBrowser } from "@/lib/supabase/client";
-import { SAMPLE_ESSAY } from "@/lib/samples";
-import { ESSAY_TYPES, MIN_ESSAY_CHARS, SCHOLARSHIPS } from "@/lib/types";
-import type { EssayAnalysis, EssayType, Scholarship } from "@/lib/types";
-import { PaymentModal } from "./PaymentModal";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError, getJson, postJson } from "@/lib/client";
 import {
-  CopyButton,
-  EmptyHint,
-  EngineBadge,
-  Meter,
-  ScoreRing,
-  SectionLabel,
-  Spinner,
-} from "./ui";
+  ACCOUNT_EVENT,
+  notifyAccountChanged,
+  rupiah,
+  shortDate,
+  type AccountResponse,
+} from "@/lib/account";
 import {
-  IconAlert,
-  IconCheck,
-  IconChevronDown,
-  IconFileText,
-  IconLock,
-  IconSparkles,
-} from "./icons";
+  ESSAY_TYPES,
+  MAX_WORDS,
+  MIN_WORDS,
+  SCHOLARSHIPS,
+  type EssayAnalysis,
+  type EssayType,
+  type Scholarship,
+} from "@/lib/types";
+import { IconArrowRight, IconCheck, IconFileText, IconLock, IconX } from "./icons";
+import { UpgradeModal } from "./UpgradeModal";
+import { EngineBadge, Meter, ScoreRing, SectionLabel, Spinner } from "./ui";
+
+const DRAFT_KEY = "scholarprep:essay-draft";
 
 interface AnalyzeResponse {
   ok: boolean;
   analysis: EssayAnalysis;
+  unlocked: boolean;
+  essayId?: string;
+  signedIn: boolean;
+  quota: AccountResponse["quota"];
   warning?: string;
 }
 
-const ESSAY_DRAFT_KEY = "scholarprep:essay-draft";
+interface Draft {
+  scholarship: Scholarship;
+  essayType: EssayType;
+  text: string;
+  essayId?: string;
+}
 
-const SEVERITY_STYLE: Record<string, string> = {
-  tinggi: "bg-red-50 text-red-700 ring-red-200",
-  sedang: "bg-amber-50 text-amber-700 ring-amber-200",
-  rendah: "bg-slate-100 text-slate-600 ring-slate-200",
-};
+function wordCount(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
 
 export function EssayScorer() {
-  const [scholarship, setScholarship] = useState<Scholarship>("LPDP");
-  const [essayType, setEssayType] = useState<EssayType>("Motivation Letter");
+  const [scholarship, setScholarship] = useState<Scholarship>(SCHOLARSHIPS[0]);
+  const [essayType, setEssayType] = useState<EssayType>(ESSAY_TYPES[0]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<EssayAnalysis | null>(null);
-  const [analyzedWords, setAnalyzedWords] = useState(0);
   const [unlocked, setUnlocked] = useState(false);
-  const [premium, setPremium] = useState(false);
+  const [essayId, setEssayId] = useState<string | undefined>();
+  const [quota, setQuota] = useState<AccountResponse["quota"] | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [history, setHistory] = useState<AccountResponse["essays"]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
-  const resultRef = useRef<HTMLDivElement | null>(null);
+  const [preferSprint, setPreferSprint] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const words = useMemo(() => wordCount(text), [text]);
+  const tooShort = words > 0 && words < MIN_WORDS;
+  const tooLong = words > MAX_WORDS;
+  const canAnalyze = words >= MIN_WORDS && words <= MAX_WORDS && !loading;
+
+  const refreshAccount = useCallback(async () => {
+    try {
+      const data = await getJson<AccountResponse>("/api/account");
+      setQuota(data.quota);
+      setSignedIn(data.signedIn);
+      setHistory(data.essays);
+    } catch {
+      // abaikan; UI tetap bisa dipakai
+    }
+  }, []);
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(ESSAY_DRAFT_KEY);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof draft.text === "string" && draft.text) setText(draft.text);
-      if (typeof draft.scholarship === "string" && SCHOLARSHIPS.includes(draft.scholarship as Scholarship)) {
-        setScholarship(draft.scholarship as Scholarship);
-      }
-      if (typeof draft.essayType === "string" && ESSAY_TYPES.includes(draft.essayType as EssayType)) {
-        setEssayType(draft.essayType as EssayType);
-      }
-      if (draft.analysis && typeof draft.analysis === "object") {
-        setAnalysis(draft.analysis as EssayAnalysis);
-        if (typeof draft.analyzedWords === "number") setAnalyzedWords(draft.analyzedWords);
-        // Status buka dikunci ulang: hanya /api/payment/access yang boleh membukanya.
-        if (new URLSearchParams(window.location.search).get("upgrade") === "essay") {
-          window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
-          setPayOpen(true);
+      const raw = window.localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw) as Partial<Draft>;
+        if (draft.scholarship && (SCHOLARSHIPS as readonly string[]).includes(draft.scholarship)) {
+          setScholarship(draft.scholarship as Scholarship);
+        }
+        if (draft.essayType && (ESSAY_TYPES as readonly string[]).includes(draft.essayType)) {
+          setEssayType(draft.essayType as EssayType);
+        }
+        if (typeof draft.text === "string") setText(draft.text);
+        if (typeof draft.essayId === "string" && draft.essayId) {
+          const storedId = draft.essayId;
+          setEssayId(storedId);
+          void getJson<{ analysis: EssayAnalysis; unlocked: boolean }>(
+            `/api/essay/get?id=${encodeURIComponent(storedId)}`,
+          )
+            .then((data) => {
+              setAnalysis(data.analysis);
+              setUnlocked(data.unlocked);
+            })
+            .catch(() => undefined);
         }
       }
     } catch {
-      /* draf rusak: abaikan */
+      // draf rusak — mulai bersih
     }
-  }, []);
+    setReady(true);
+    void refreshAccount();
 
-  async function loadAccess() {
+    const onChange = () => void refreshAccount();
+    window.addEventListener(ACCOUNT_EVENT, onChange);
+    return () => window.removeEventListener(ACCOUNT_EVENT, onChange);
+  }, [refreshAccount]);
+
+  useEffect(() => {
+    if (!ready) return;
     try {
-      const res = await fetch("/api/payment/access", { cache: "no-store" });
-      const data = (await res.json()) as { essay?: boolean };
-      const paid = Boolean(data?.essay);
-      setPremium(paid);
-      setUnlocked(paid);
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ scholarship, essayType, text, essayId }));
     } catch {
-      /* tamu atau jaringan gagal: tetap terkunci */
-      setPremium(false);
+      // penyimpanan penuh / mode privat
     }
-  }
+  }, [ready, scholarship, essayType, text, essayId]);
 
   useEffect(() => {
-    void loadAccess();
-  }, []);
-
-  // Sesi berubah (mis. keluar akun) harus mencabut akses premium saat itu juga.
-  useEffect(() => {
-    const client = supabaseBrowser();
-    if (!client) return;
-    const { data } = client.auth.onAuthStateChange(() => {
-      void loadAccess();
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    if (!text) return;
-    try {
-      localStorage.setItem(
-        ESSAY_DRAFT_KEY,
-        JSON.stringify({ scholarship, essayType, text, analysis, analyzedWords, unlocked }),
-      );
-    } catch {
-      /* kuota penuh: abaikan */
+    const params = new URLSearchParams(window.location.search);
+    const upgrade = params.get("upgrade");
+    if (upgrade === "essay" || upgrade === "sprint") {
+      setPreferSprint(upgrade === "sprint");
+      setPayOpen(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("upgrade");
+      window.history.replaceState({}, "", url.toString());
     }
-  }, [scholarship, essayType, text, analysis, analyzedWords, unlocked]);
-
-  const chars = text.trim().length;
-  const wordCount = useMemo(() => (text.trim() ? text.trim().split(/\s+/).length : 0), [text]);
-  const ready = chars >= MIN_ESSAY_CHARS;
+  }, []);
 
   async function analyze() {
-    if (!ready || loading) return;
-
+    if (!canAnalyze) return;
     setLoading(true);
     setError(null);
-    setUnlocked(premium);
-
+    setNotice(null);
     try {
-      const data = await postJson<AnalyzeResponse>("/api/essay/analyze", {
-        scholarship,
-        essayType,
-        text,
-      });
+      const data = await postJson<AnalyzeResponse>("/api/essay/analyze", { scholarship, essayType, text });
       setAnalysis(data.analysis);
-      setAnalyzedWords(wordCount);
-      if (window.innerWidth < 1024) {
-        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-      }
+      setUnlocked(data.unlocked);
+      setEssayId(data.essayId);
+      setQuota(data.quota);
+      setSignedIn(data.signedIn);
+      if (!data.unlocked) setNotice("Skor ringkas siap. Buka analisis detail untuk melihat catatan per paragraf dan draf rewrite.");
+      void refreshAccount();
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError && err.status === 402) {
+        setError(err.message);
+        setPreferSprint(false);
+        setPayOpen(true);
+      } else {
+        setError(err instanceof Error ? err.message : "Esai belum bisa dinilai. Coba lagi.");
+      }
     } finally {
       setLoading(false);
     }
   }
 
+  async function openHistory(id: string) {
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      const data = await getJson<{ analysis: EssayAnalysis; unlocked: boolean; essay: { scholarship: string } }>(
+        `/api/essay/get?id=${encodeURIComponent(id)}`,
+      );
+      setAnalysis(data.analysis);
+      setUnlocked(data.unlocked);
+      setEssayId(id);
+      setHistoryOpen(false);
+      if (!data.unlocked) setNotice("Riwayat ini tersimpan sebagai skor ringkas. Buka sesi untuk membaca analisis lengkapnya.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Riwayat esai belum bisa dibuka.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function afterPaid() {
+    if (!essayId) {
+      void refreshAccount();
+      return;
+    }
+    try {
+      const data = await getJson<{ analysis: EssayAnalysis; unlocked: boolean }>(
+        `/api/essay/get?id=${encodeURIComponent(essayId)}`,
+      );
+      setAnalysis(data.analysis);
+      setUnlocked(data.unlocked);
+    } catch {
+      // biarkan UI lama; refresh akun tetap dijalankan
+    }
+    setNotice("Akses terbuka. Analisis detail dan draf rewrite sudah bisa dibaca.");
+    void refreshAccount();
+  }
+
+  const remaining = quota?.essayCredits ?? 0;
+  const canUseCredit = signedIn && remaining > 0;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-      {/* ------------------------------- form ------------------------------- */}
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <section className="card p-5 sm:p-6">
-        <div className="mb-5 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[#EEF2FA] to-white text-navy ring-1 ring-inset ring-navy/10">
-              <IconFileText className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-serif text-lg font-semibold text-ink">Form penilaian esai</h2>
-              <p className="text-xs text-slate-500">Satu esai, satu penilaian jujur.</p>
-            </div>
-          </div>
-          <span className="step">01</span>
-        </div>
-
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="scholarship" className="label">
-                Jenis beasiswa
-              </label>
-              <div className="relative">
-                <select
-                  id="scholarship"
-                  value={scholarship}
-                  onChange={(event) => setScholarship(event.target.value as Scholarship)}
-                  className="field appearance-none pr-9"
-                >
-                  {SCHOLARSHIPS.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="essayType" className="label">
-                Jenis esai
-              </label>
-              <div className="relative">
-                <select
-                  id="essayType"
-                  value={essayType}
-                  onChange={(event) => setEssayType(event.target.value as EssayType)}
-                  className="field appearance-none pr-9"
-                >
-                  {ESSAY_TYPES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              </div>
-            </div>
-          </div>
-
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="label">
-              <label htmlFor="essay">Teks esai</label>
-              <span className="font-mono text-[11px] font-normal text-slate-400">
-                {wordCount} kata · {chars} karakter
-              </span>
-            </div>
-            <textarea
-              id="essay"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              rows={13}
-              spellCheck={false}
-              placeholder={`Tempel esai ${essayType.toLowerCase()} untuk ${scholarship} di sini.\n\nMinimal ${MIN_ESSAY_CHARS} karakter. Semakin spesifik esaimu, semakin tajam catatan panelis.`}
-              className="field min-h-[248px] resize-y leading-relaxed"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className={`text-[11px] ${ready ? "text-slate-400" : "text-amber-600"}`}>
-                {ready
-                  ? "Siap dinilai."
-                  : `Butuh ${Math.max(0, MIN_ESSAY_CHARS - chars)} karakter lagi.`}
-              </p>
-              <button
-                type="button"
-                onClick={() => setText(SAMPLE_ESSAY)}
-                className="text-[11px] font-semibold text-navy underline-offset-2 hover:underline"
-              >
-                Muat contoh esai
-              </button>
-            </div>
+            <p className="eyebrow">Evaluasi esai</p>
+            <h1 className="mt-1.5 font-serif text-[26px] leading-tight tracking-tight text-carbon">
+              Esaimu dinilai per paragraf.
+            </h1>
           </div>
-
-          {error ? (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-[13px] text-red-700">
-              <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          ) : null}
-
-          <button type="button" onClick={analyze} disabled={!ready || loading} className="btn-primary w-full py-3">
-            {loading ? (
-              <>
-                <Spinner /> Panelis sedang membaca…
-              </>
-            ) : (
-              <>
-                <IconSparkles className="h-4 w-4" /> Nilai Esai Saya
-              </>
-            )}
-          </button>
-
-          <p className="text-center text-[11px] leading-relaxed text-slate-400">
-            Esai tidak disimpan permanen
-          </p>
+          <span className="chip shrink-0">
+            {signedIn ? (canUseCredit ? `${remaining} kuota esai` : "Gratis dicoba") : "Gratis dicoba"}
+          </span>
         </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="label">Jenis beasiswa</span>
+            <select
+              value={scholarship}
+              onChange={(event) => setScholarship(event.target.value as Scholarship)}
+              className="field"
+            >
+              {SCHOLARSHIPS.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="label">Jenis esai</span>
+            <select
+              value={essayType}
+              onChange={(event) => setEssayType(event.target.value as EssayType)}
+              className="field"
+            >
+              {ESSAY_TYPES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="mt-4 block">
+          <span className="label">
+            <span>Teks esai</span>
+            <span className={`text-[11.5px] font-medium ${tooLong ? "text-crimson" : tooShort ? "text-amber-600" : "text-zinc-400"}`}>
+              {words} / {MAX_WORDS} kata
+            </span>
+          </span>
+          <textarea
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            rows={12}
+            placeholder="Tempel esai beasiswamu di sini. Minimal 100 kata, maksimal 1.500 kata."
+            className="field min-h-[240px] resize-y leading-relaxed"
+          />
+        </label>
+
+        <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-zinc-400">
+          <span>
+            {tooShort ? `Tambah ${MIN_WORDS - words} kata lagi.` : tooLong ? "Potong bagian yang tidak menambah bukti." : "100–1.500 kata."}
+          </span>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="font-medium text-cobalt transition hover:text-blue-700"
+          >
+            Riwayat Cek Esai ({history.length})
+          </button>
+        </div>
+
+        {error ? (
+          <p className="mt-3 rounded-lg border border-crimson/20 bg-crimson-soft px-3 py-2 text-[12px] text-crimson">
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="mt-3 rounded-lg border border-cobalt/15 bg-cobalt-soft px-3 py-2 text-[12px] text-cobalt">
+            {notice}
+          </p>
+        ) : null}
+
+        <button type="button" onClick={analyze} disabled={!canAnalyze} className="btn-primary mt-4 w-full">
+          {loading ? <Spinner /> : <IconFileText className="h-4 w-4" />}
+          {loading ? "Menilai esai…" : "Nilai esai sekarang"}
+        </button>
+        {!signedIn ? (
+          <p className="mt-2 text-center text-[11px] text-zinc-400">
+            Masuk untuk menyimpan riwayat dan membuka analisis lengkap.
+          </p>
+        ) : null}
       </section>
 
-      {/* ------------------------------ result ------------------------------ */}
-      <section ref={resultRef} className="card scroll-mt-24 p-5 sm:p-6">
-        <div className="mb-5 flex items-start justify-between gap-3">
-          <div>
-            <p className="eyebrow">Panel hasil</p>
-            <h2 className="mt-1 font-serif text-lg font-semibold text-ink">Laporan penilaian</h2>
-          </div>
-          <span className="step">02</span>
-        </div>
-
-        {loading ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-5">
-              <div className="h-[136px] w-[136px] animate-pulse rounded-full bg-slate-100" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
-                <div className="h-6 w-full animate-pulse rounded bg-slate-100" />
-                <div className="h-3 w-2/3 animate-pulse rounded bg-slate-100" />
-              </div>
-            </div>
-            {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="h-10 animate-pulse rounded-lg bg-slate-100" />
-            ))}
-            <p className="text-center text-xs text-slate-400">Membaca struktur, bukti, dan relevansi beasiswa…</p>
-          </div>
-        ) : !analysis ? (
-          <EmptyHint icon={<IconFileText className="h-5 w-5" />} title="Hasil penilaian muncul di sini">
-            <p>
-              Tempel esai di form sebelah, pilih beasiswa dan jenis esai, lalu jalankan penilaian. Skor
-              total dan dua ringkasan terbuka gratis.
+      <section className="card overflow-hidden">
+        {!analysis ? (
+          <div className="flex h-full min-h-[420px] flex-col items-center justify-center px-6 py-12 text-center">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl border border-line bg-canvas text-cobalt">
+              <IconFileText className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-serif text-lg font-semibold text-carbon">Panel skor menunggu esaimu</h2>
+            <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted">
+              Skor 0–100, rincian lima dimensi, catatan per paragraf, dan draf rewrite muncul di sini.
             </p>
-            <ul className="mt-4 space-y-2 text-left text-[12.5px] text-slate-500">
-              {[
-                "Skor 0-100 dengan 5 dimensi penilaian",
-                "Catatan kelemahan per paragraf",
-                "Draf perbaikan siap diedit",
-              ].map((item) => (
-                <li key={item} className="flex items-start gap-2">
-                  <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </EmptyHint>
+          </div>
         ) : (
-          <div className="animate-fade-up space-y-6">
-            <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-              <ScoreRing score={analysis.score} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-navy px-2.5 py-1 text-[11px] font-semibold text-white">
-                    {analysis.band}
-                  </span>
-                  <EngineBadge engine={analysis.meta.engine} model={analysis.meta.model} />
-                </div>
-                <h3 className="mt-2 font-serif text-xl font-semibold leading-snug text-ink">
-                  {analysis.headline}
-                </h3>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {scholarship} · {essayType} · {analyzedWords} kata · {analysis.meta.latencyMs} ms
-                </p>
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow">Laporan penilaian</p>
+                <h2 className="mt-1.5 font-serif text-[20px] leading-tight text-carbon">{analysis.band}</h2>
+                <p className="mt-1 text-[12px] text-muted">{analysis.headline}</p>
               </div>
+              <ScoreRing score={analysis.score} size={112} />
             </div>
 
-            {analysis.meta.engine === "fallback" && analysis.meta.note ? (
-              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[12px] leading-relaxed text-amber-800">
-                <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{analysis.meta.note}</span>
-              </p>
-            ) : null}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              {analysis.summary.map((item, index) => (
-                <div
-                  key={index}
-                  className={`rounded-xl border p-3.5 ${
-                    index === 0
-                      ? "border-emerald/20 bg-emerald/[0.04]"
-                      : "border-amber-200/70 bg-amber-50/50"
-                  }`}
-                >
-                  <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                    {index === 0 ? (
-                      <IconCheck className="h-3.5 w-3.5 text-emerald" />
-                    ) : (
-                      <IconAlert className="h-3.5 w-3.5 text-amber-500" />
-                    )}
-                    {index === 0 ? "Ringkasan 1 · Kekuatan" : "Ringkasan 2 · Risiko"}
-                  </p>
-                  <p className="text-[13px] leading-relaxed text-slate-700">{item}</p>
-                </div>
+            <div className="mt-5 space-y-2">
+              {analysis.summary.map((paragraph) => (
+                <p key={paragraph.slice(0, 24)} className="text-[12.5px] leading-relaxed text-zinc-600">
+                  {paragraph}
+                </p>
               ))}
             </div>
 
-            <div>
-              <SectionLabel>Rincian skor</SectionLabel>
-              <div className="space-y-3.5">
-                {analysis.breakdown.map((dimension) => (
-                  <div key={dimension.label}>
-                    <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                      <span className="text-[13px] font-medium text-slate-700">{dimension.label}</span>
-                      <span className="font-mono text-xs font-semibold text-ink">{dimension.score}</span>
+            <div className="mt-5">
+              <SectionLabel>Rincian dimensi</SectionLabel>
+              <div className="space-y-2.5">
+                {analysis.breakdown.map((item) => (
+                  <div key={item.label}>
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-medium text-zinc-700">{item.label}</span>
+                      <span className="tnum font-semibold text-carbon">{item.score}</span>
                     </div>
-                    <Meter
-                      value={dimension.score}
-                      tone={dimension.score >= 75 ? "emerald" : dimension.score >= 60 ? "navy" : "amber"}
-                    />
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{dimension.note}</p>
+                    <div className="mt-1">
+                      <Meter value={item.score} tone={item.score >= 80 ? "emerald" : "navy"} />
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <EngineBadge engine={analysis.meta.engine} model={analysis.meta.model} />
+              {unlocked ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald">
+                  <IconCheck className="h-3.5 w-3.5" /> Akses penuh
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
+                  <IconLock className="h-3.5 w-3.5" /> Skor ringkas
+                </span>
+              )}
+            </div>
+
             {unlocked ? (
-              <p className="flex items-center gap-2 rounded-xl border border-emerald/20 bg-emerald/[0.06] px-3.5 py-2.5 text-[12px] font-semibold text-emerald">
-                <IconCheck className="h-4 w-4" /> Analisis lengkap terbuka untuk esai ini.
-              </p>
-            ) : null}
-
-            {/* --------------------- gated detail + rewrite -------------------- */}
-            <div className="relative">
-              <div
-                className={
-                  unlocked
-                    ? "space-y-6"
-                    : "pointer-events-none max-h-[500px] select-none space-y-6 overflow-hidden"
-                }
-                aria-hidden={!unlocked}
-              >
-                <div className={unlocked ? "space-y-6" : "locked space-y-6"}>
-                  <div>
-                    <SectionLabel>Analisis detail per paragraf</SectionLabel>
-                    <div className="space-y-3">
-                      {analysis.paragraphNotes.map((note) => (
-                        <div key={`${note.paragraph}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-slate-200 p-3.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-ink">
-                              <span className="grid h-5 w-5 place-items-center rounded-md bg-navy/10 font-mono text-[10px] text-navy">
-                                {note.paragraph}
-                              </span>
-                              Paragraf {note.paragraph}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset ${SEVERITY_STYLE[note.severity] ?? SEVERITY_STYLE.sedang}`}
-                            >
-                              {note.severity}
-                            </span>
-                          </div>
-                          {note.excerpt ? (
-                            <p className="mt-2 border-l-2 border-slate-200 pl-2.5 text-[12px] italic leading-relaxed text-slate-500">
-                              “{note.excerpt}”
-                            </p>
-                          ) : null}
-                          <p className="mt-2 text-[12.5px] leading-relaxed text-slate-700">{note.weakness}</p>
-                          <p className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-emerald">
-                            <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            {note.suggestion}
-                          </p>
+              <div className="mt-5 space-y-5">
+                <div>
+                  <SectionLabel>Catatan per paragraf</SectionLabel>
+                  <div className="space-y-2.5">
+                    {analysis.paragraphNotes.map((note) => (
+                      <article key={`${note.paragraph}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-line p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                            Paragraf {note.paragraph}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              note.severity === "tinggi"
+                                ? "bg-crimson-soft text-crimson"
+                                : note.severity === "sedang"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-zinc-100 text-zinc-600"
+                            }`}
+                          >
+                            {note.severity}
+                          </span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border border-slate-200 p-3.5">
-                      <p className="eyebrow mb-2">Yang sudah kuat</p>
-                      <ul className="space-y-1.5">
-                        {analysis.strengths.map((item) => (
-                          <li key={item} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-slate-600">
-                            <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald" />
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 p-3.5">
-                      <p className="eyebrow mb-2">Yang berisiko</p>
-                      <ul className="space-y-1.5">
-                        {analysis.risks.map((item) => (
-                          <li key={item} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-slate-600">
-                            <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-navy/15 bg-navy/[0.02] p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="eyebrow">Hasil perbaikan esai (rewrite)</p>
-                        <h4 className="mt-1 font-serif text-base font-semibold text-ink">{analysis.rewrite.title}</h4>
-                      </div>
-                      <CopyButton
-                        value={analysis.rewrite.paragraphs.join("\n\n")}
-                        label="Salin draf"
-                      />
-                    </div>
-                    <div className="mt-3 space-y-3">
-                      {analysis.rewrite.paragraphs.map((paragraph, index) => (
-                        <p key={index} className="text-[13px] leading-[1.75] text-slate-700">
-                          {paragraph}
-                        </p>
-                      ))}
-                    </div>
-                    <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-800">
-                      {analysis.rewrite.closingNote}
-                    </p>
+                        <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-600">{note.weakness}</p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-cobalt">{note.suggestion}</p>
+                      </article>
+                    ))}
                   </div>
                 </div>
-              </div>
 
-              {!unlocked ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-white/10 via-white/60 to-white px-3">
-                  <div className="w-full max-w-sm rounded-[20px] border border-slate-200/80 bg-white/95 p-5 text-center shadow-lift backdrop-blur">
-                    <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-[#2749A3] to-[#14275E] text-white shadow-navy">
-                      <IconLock className="h-5 w-5" />
-                    </div>
-                    <h3 className="mt-3 font-serif text-lg font-semibold text-ink">
-                      Analisis Detail &amp; Hasil Rewrite
-                    </h3>
-                    <p className="mt-1 text-[11px] text-slate-400">Sekali bayar untuk esai ini</p>
-                    <ul className="mt-3 space-y-1.5 text-left">
-                      {[
-                        "Catatan kelemahan tiap paragraf + cara memperbaikinya",
-                        "Draf rewrite siap diedit, mempertahankan faktamu",
-                        "Daftar risiko yang paling sering menggugurkan esai",
-                      ].map((item) => (
-                        <li key={item} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-600">
-                          <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald" />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <SectionLabel>Kekuatan</SectionLabel>
+                    <ul className="space-y-1.5 text-[12px] text-zinc-600">
+                      {analysis.strengths.map((item) => (
+                        <li key={item} className="flex gap-2">
+                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald" />
                           {item}
                         </li>
                       ))}
                     </ul>
-                    <button type="button" onClick={() => setPayOpen(true)} className="btn-accent mt-4 w-full py-3">
-                      Buka Analisis Lengkap — Rp25.000
-                    </button>
-                    <p className="mt-2 text-[11px] text-slate-400">QRIS · akses terbuka otomatis</p>
+                  </div>
+                  <div>
+                    <SectionLabel>Risiko revisi</SectionLabel>
+                    <ul className="space-y-1.5 text-[12px] text-zinc-600">
+                      {analysis.risks.map((item) => (
+                        <li key={item} className="flex gap-2">
+                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-crimson" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
-              ) : null}
-            </div>
+
+                <div>
+                  <SectionLabel>Draf rewrite</SectionLabel>
+                  <div className="rounded-xl border border-line bg-canvas p-3.5">
+                    <p className="text-[12px] font-semibold text-carbon">{analysis.rewrite.title}</p>
+                    <div className="mt-2 space-y-2">
+                      {analysis.rewrite.paragraphs.map((paragraph, index) => (
+                        <p key={index} className="text-[12px] leading-relaxed text-zinc-600">
+                          {paragraph}
+                        </p>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[11px] italic text-zinc-400">{analysis.rewrite.closingNote}</p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="relative mt-5">
+                <div aria-hidden className="locked space-y-3">
+                  <div className="h-4 w-2/3 rounded bg-zinc-200" />
+                  <div className="h-3 w-full rounded bg-zinc-100" />
+                  <div className="h-3 w-5/6 rounded bg-zinc-100" />
+                  <div className="h-3 w-4/5 rounded bg-zinc-100" />
+                  <div className="h-24 w-full rounded-xl bg-zinc-100" />
+                  <div className="h-3 w-3/4 rounded bg-zinc-100" />
+                </div>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreferSprint(false);
+                      setPayOpen(true);
+                    }}
+                    className="rounded-xl border border-line bg-white px-4 py-3 text-center shadow-card transition hover:border-cobalt/40"
+                  >
+                    <span className="flex items-center justify-center gap-2 text-[12.5px] font-semibold text-carbon">
+                      <IconLock className="h-4 w-4 text-cobalt" />
+                      Buka analisis detail per paragraf &amp; draf rewrite
+                    </span>
+                    <span className="mt-1 block text-[11px] text-muted">
+                      Mulai {rupiah(15_000)} untuk sesi ini, atau paket Sprint 30 hari.
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>
 
-      <PaymentModal
+      <UpgradeModal
         open={payOpen}
-        product="essay"
+        kind="essay"
+        sessionId={essayId}
+        preferSprint={preferSprint}
         onClose={() => setPayOpen(false)}
-        onPaid={() => {
-          setUnlocked(true);
-          setPayOpen(false);
-        }}
+        onPaid={() => void afterPaid()}
       />
+
+      {historyOpen ? (
+        <div className="fixed inset-0 z-50 flex justify-end bg-zinc-950/40 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-lift">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+              <div>
+                <p className="text-[13.5px] font-semibold text-carbon">Riwayat Cek Esai</p>
+                <p className="text-[11px] text-zinc-400">{history.length} evaluasi tersimpan</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                aria-label="Tutup riwayat"
+                className="grid h-8 w-8 place-items-center rounded-lg text-zinc-400 transition hover:bg-zinc-100"
+              >
+                <IconX className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto scroll-thin px-4 py-3">
+              {history.length === 0 ? (
+                <p className="mt-8 text-center text-[12.5px] text-zinc-400">
+                  Belum ada riwayat. Nilai esai pertamamu untuk menyimpan hasilnya.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {history.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => void openHistory(item.id)}
+                        disabled={historyBusy}
+                        className="w-full rounded-xl border border-line p-3 text-left transition hover:border-cobalt/40 hover:bg-cobalt-soft/40"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12.5px] font-semibold text-carbon">{item.scholarship}</span>
+                          <span className="tnum font-serif text-[15px] font-semibold text-cobalt">{item.score}</span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {item.essayType} · {shortDate(item.createdAt)}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1.5 text-[10.5px] text-zinc-400">
+                          {item.unlocked ? (
+                            <>
+                              <IconCheck className="h-3 w-3 text-emerald" /> Analisis lengkap
+                            </>
+                          ) : (
+                            <>
+                              <IconLock className="h-3 w-3" /> Skor ringkas
+                            </>
+                          )}
+                        </p>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="border-t border-line px-4 py-3">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="btn-ghost w-full"
+              >
+                Tutup <IconArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

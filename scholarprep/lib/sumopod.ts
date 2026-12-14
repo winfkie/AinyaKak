@@ -35,8 +35,14 @@ export function sumopodSettings(): SumopodSettings {
 }
 
 /** Payload yang dikirim ke Sumopod — juga ditampilkan ke pengguna saat mode belum dikonfigurasi. */
+function describeOrder(order: { product: string; kind?: string }): string {
+  if (order.product === "sprint") return "ScholarPrep — Paket Sprint 1 Bulan";
+  if (order.kind === "essay" || order.product === "essay") return "ScholarPrep — Unlock Sesi Esai";
+  return "ScholarPrep — Unlock Sesi Wawancara";
+}
+
 export function buildChargePayload(
-  order: { id: string; amount: number; product: "essay" | "interview" },
+  order: { id: string; amount: number; product: string; kind?: string },
   settings: SumopodSettings,
 ): Record<string, unknown> {
   return {
@@ -46,13 +52,10 @@ export function buildChargePayload(
     amount: order.amount,
     currency: "IDR",
     payment_method: "QRIS",
-    description:
-      order.product === "essay"
-        ? "ScholarPrep — Analisis Lengkap Esai"
-        : "ScholarPrep — Sesi Wawancara Penuh",
+    description: describeOrder(order),
     callback_url: `${settings.appUrl}/api/webhook/sumopod`,
     return_url: `${settings.appUrl}/?order=${order.id}`,
-    metadata: { product: order.product, source: "scholarprep" },
+    metadata: { product: order.product, kind: order.kind, source: "scholarprep" },
   };
 }
 
@@ -74,7 +77,7 @@ function pickString(source: Record<string, unknown>, keys: string[]): string | u
 }
 
 export async function createQrisCharge(
-  order: { id: string; amount: number; product: "essay" | "interview" },
+  order: { id: string; amount: number; product: string; kind?: string },
   settings: SumopodSettings,
 ): Promise<ChargeResult> {
   const payload = buildChargePayload(order, settings);
