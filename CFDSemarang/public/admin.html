@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel Admin — CFDSemarang</title>
   <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="assets/lambang-semarang.svg">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="admin-body">
+<body class="admin-body app-body">
 
-  <!-- ============ PIN GATE (M1 — autentikasi nyata di M3) ============ -->
+  <!-- ============ PIN GATE ============ -->
   <div class="admin-gate" id="adminGate">
     <div class="admin-gate-card">
       <img src="assets/lambang-semarang.svg" alt="" class="brand-logo">
@@ -26,76 +29,146 @@
   </div>
 
   <!-- ============ PANEL ============ -->
-  <main class="admin-page" id="adminPage" hidden>
-    <header class="admin-header">
-      <div class="brand">
+  <div id="adminPage" hidden>
+
+    <header class="topbar">
+      <button class="icon-btn" id="sidebarToggle" type="button" aria-label="Buka atau tutup menu" aria-expanded="true" aria-controls="sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <a class="brand" href="admin.html">
         <img src="assets/lambang-semarang.svg" alt="" class="brand-logo">
         <div class="brand-text">
           <strong>Panel Admin</strong>
           <span>CFDSemarang</span>
         </div>
+      </a>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-xs" href="index.html">← Kembali ke situs</a>
       </div>
-      <nav class="top-nav">
-        <a href="index.html#peta">← Kembali ke situs</a>
-      </nav>
     </header>
 
-    <section class="admin-section">
-      <div class="stat-cards" id="statCards"><!-- diisi admin.js --></div>
-      <div class="type-breakdown" id="typeBreakdown"></div>
-    </section>
-
-    <section class="admin-section">
-      <div class="admin-filters">
-        <label>Minggu
-          <select id="fDate"></select>
-        </label>
-        <label>Jenis usaha
-          <select id="fType"></select>
-        </label>
-        <label>Status bayar
-          <select id="fStatus">
-            <option value="">Semua</option>
-            <option value="paid">Lunas</option>
-            <option value="pending">Menunggu</option>
-            <option value="cancelled">Batal</option>
-            <option value="expired">Kedaluwarsa</option>
-          </select>
-        </label>
-        <label>Cari
-          <input type="search" id="fSearch" placeholder="nama / kode / lapak / WA">
-        </label>
-        <button type="button" class="btn btn-ghost" id="csvBtn">Unduh CSV</button>
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi admin">
+      <nav class="sidebar-nav">
+        <a href="#ringkasan" class="sidebar-item active">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
+          <span class="sidebar-label">Ringkasan</span>
+        </a>
+        <a href="#pembayaran" class="sidebar-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span class="sidebar-label">Status Pembayaran</span>
+        </a>
+        <a href="#webhook" class="sidebar-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M7 12a5 5 0 0 1 10 0"/><path d="M10 12a2 2 0 0 1 4 0"/><path d="M12 12v8"/></svg>
+          <span class="sidebar-label">Aktivitas Webhook</span>
+        </a>
+        <a href="#booking" class="sidebar-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          <span class="sidebar-label">Data Booking</span>
+        </a>
+      </nav>
+      <div class="sidebar-section">Aksi</div>
+      <nav class="sidebar-nav">
+        <button class="sidebar-item" id="csvSide" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span class="sidebar-label">Unduh CSV</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="sidebar-item" href="index.html">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+          <span class="sidebar-label">Kembali ke Situs</span>
+        </a>
       </div>
+    </aside>
+    <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Tutup menu" hidden></button>
 
-      <div class="table-wrap">
-        <table class="admin-table" id="bookTable">
-          <thead>
-            <tr>
-              <th>Minggu</th>
-              <th>Kode</th>
-              <th>Lapak</th>
-              <th>Nama</th>
-              <th>Jenis usaha</th>
-              <th>WhatsApp</th>
-              <th>Biaya</th>
-              <th>Metode</th>
-              <th>Status bayar</th>
-              <th>Dipesan</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="bookRows"></tbody>
-        </table>
-        <p class="empty-note" id="emptyNote" hidden>Belum ada pemesanan yang cocok dengan filter.</p>
+    <main class="main-content">
+      <div class="page-wide">
+
+        <p class="sandbox-banner" id="sandboxBanner" role="status" hidden>
+          Mode uji aktif — pembayaran QRIS tidak memakai uang nyata.
+        </p>
+
+        <section class="admin-section" id="ringkasan">
+          <h2>Ringkasan</h2>
+          <div class="stat-cards" id="statCards"><!-- diisi admin.js --></div>
+          <div class="type-breakdown" id="typeBreakdown"></div>
+        </section>
+
+        <section class="admin-section" id="pembayaran">
+          <h2>Status pembayaran</h2>
+          <div class="type-breakdown" id="paymentStatus"><span class="type-chip muted">Memuat…</span></div>
+        </section>
+
+        <section class="admin-section" id="webhook">
+          <h2>Aktivitas webhook terakhir</h2>
+          <div class="type-breakdown" id="webhookEvents"><span class="type-chip muted">Memuat…</span></div>
+        </section>
+
+        <section class="admin-section" id="booking">
+          <h2>Data booking</h2>
+          <div class="admin-filters">
+            <label>Minggu
+              <select id="fDate"></select>
+            </label>
+            <label>Jenis usaha
+              <select id="fType"></select>
+            </label>
+            <label>Status bayar
+              <select id="fStatus">
+                <option value="">Semua</option>
+                <option value="paid">Lunas</option>
+                <option value="pending">Menunggu</option>
+                <option value="cancelled">Batal</option>
+                <option value="expired">Kedaluwarsa</option>
+              </select>
+            </label>
+            <label>Gateway
+              <select id="fGateway">
+                <option value="">Semua gateway</option>
+              </select>
+            </label>
+            <label>Cari
+              <input type="search" id="fSearch" placeholder="nama / kode / lapak / WA">
+            </label>
+            <button type="button" class="btn btn-ghost" id="csvBtn">Unduh CSV</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="admin-table" id="bookTable">
+              <thead>
+                <tr>
+                  <th>Minggu</th>
+                  <th>Kode</th>
+                  <th>Lapak</th>
+                  <th>Nama</th>
+                  <th>Jenis usaha</th>
+                  <th>WhatsApp</th>
+                  <th>Biaya</th>
+                  <th>Metode</th>
+                  <th>Gateway</th>
+                  <th>Payment ID</th>
+                  <th>Link bayar</th>
+                  <th>Webhook</th>
+                  <th>Status bayar</th>
+                  <th>Dipesan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="bookRows"></tbody>
+            </table>
+            <p class="empty-note" id="emptyNote" hidden>Belum ada pemesanan yang cocok dengan filter.</p>
+          </div>
+
+          <p class="note">
+            Data dibaca dari database D1 (semua perangkat). Harga per spot: <span id="priceNote"></span>.
+            Status lunas hanya berubah lewat pembayaran terverifikasi atau aksi admin di atas.
+          </p>
+        </section>
       </div>
-
-      <p class="note">
-        Data dibaca dari database D1 (semua perangkat). Harga per spot: <span id="priceNote"></span>.
-        Status lunas hanya berubah lewat pembayaran terverifikasi atau aksi admin di atas.
-      </p>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <div id="toast" class="toast" hidden></div>
 

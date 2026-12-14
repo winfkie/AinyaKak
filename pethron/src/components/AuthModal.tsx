@@ -1,15 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Sparkles, X, Zap } from "lucide-react";
-import {
-  demoAccount,
-  getGuestSessions,
-  loginAccount,
-  migrateGuestSessions,
-  registerAccount,
-} from "@/lib/store";
+import { ArrowRight, Sparkles, X } from "lucide-react";
+import { getSupabaseClient } from "@/lib/supabase";
+import { getGuestSessions, migrateGuestSessions } from "@/lib/store";
 
 interface AuthModalProps {
   mode: "login" | "register";
@@ -23,6 +18,7 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [guestCount, setGuestCount] = useState(0);
 
@@ -47,9 +43,11 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
     onSuccess();
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setInfo(null);
+
     if (!email.trim() || !password.trim()) {
       setError("Email dan password wajib diisi dulu ya.");
       return;
@@ -62,29 +60,57 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
       setError("Password minimal 6 karakter biar aman.");
       return;
     }
+
     setBusy(true);
-    window.setTimeout(() => {
+    try {
+      const supabase = getSupabaseClient();
+      const cleanEmail = email.trim().toLowerCase();
+
       if (tab === "register") {
-        registerAccount({ name, email, password });
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            data: {
+              full_name: name.trim(),
+            },
+          },
+        });
+
+        if (signUpError) {
+          setBusy(false);
+          setError(signUpError.message || "Gagal mendaftar akun.");
+          return;
+        }
+
+        if (!data.session) {
+          setBusy(false);
+          setInfo(
+            "Akun berhasil dibuat. Cek kotak masuk email kamu untuk konfirmasi lalu login di tab Masuk.",
+          );
+          return;
+        }
+
         finish();
         return;
       }
-      const result = loginAccount({ email, password });
-      if (!result.ok) {
+
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (signInError) {
         setBusy(false);
-        setError(result.error ?? "Gagal masuk.");
+        setError(signInError.message || "Email atau password salah.");
         return;
       }
-      finish();
-    }, 380);
-  };
 
-  const handleDemo = () => {
-    setBusy(true);
-    window.setTimeout(() => {
-      demoAccount();
       finish();
-    }, 280);
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan autentikasi.");
+    }
   };
 
   return (
@@ -116,7 +142,7 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
             <p className="mt-1 text-sm text-muted">
               {guestCount > 0
                 ? `${guestCount} sesi guest kamu bakal otomatis ikut pindah ke akun ini.`
-                : "Semua latihan kamu tersimpan rapi di browser ini."}
+                : "Akun & sesi kamu terhubung dengan Supabase Auth."}
             </p>
           </div>
           <button
@@ -138,6 +164,7 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
                 onClick={() => {
                   setTab(item);
                   setError(null);
+                  setInfo(null);
                 }}
                 className="relative rounded-lg px-3 py-2 text-sm font-semibold transition"
               >
@@ -210,6 +237,10 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
               <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">{error}</p>
             ) : null}
 
+            {info ? (
+              <p className="rounded-lg bg-forest-soft px-3 py-2 text-xs font-medium text-forest">{info}</p>
+            ) : null}
+
             <button
               type="submit"
               disabled={busy}
@@ -219,24 +250,6 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
               {!busy ? <ArrowRight className="h-4 w-4" /> : null}
             </button>
           </form>
-
-          <div className="my-4 flex items-center gap-3">
-            <div className="h-px flex-1 bg-line" />
-            <span className="text-xs text-muted">atau</span>
-            <div className="h-px flex-1 bg-line" />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleDemo}
-            disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-gold/30 bg-gold-soft px-4 py-3 text-sm font-semibold text-gold transition hover:border-gold/60 disabled:opacity-60"
-          >
-            <Zap className="h-4 w-4" /> Coba 1-Click Demo Account
-          </button>
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
-            Ini demo lokal: akun & sesi disimpan di browser kamu. Nggak ada data yang dikirim ke server Pethron.
-          </p>
         </div>
       </motion.div>
     </div>
