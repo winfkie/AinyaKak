@@ -16,6 +16,7 @@
     "react-dom": "19.1.0"
   },
   "devDependencies": {
+    "@cloudflare/workerd-windows-64": "^1.20261211.1",
     "@opennextjs/cloudflare": "^1.21.0",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
