@@ -36,9 +36,9 @@ export function sumopodSettings(): SumopodSettings {
 
 /** Payload yang dikirim ke Sumopod — juga ditampilkan ke pengguna saat mode belum dikonfigurasi. */
 function describeOrder(order: { product: string; kind?: string }): string {
-  if (order.product === "sprint") return "ScholarPrep — Paket Sprint 1 Bulan";
-  if (order.kind === "essay" || order.product === "essay") return "ScholarPrep — Unlock Sesi Esai";
-  return "ScholarPrep — Unlock Sesi Wawancara";
+  if (order.product === "sprint") return "esaid — Paket Sprint 1 Bulan";
+  if (order.kind === "essay" || order.product === "essay") return "esaid — Unlock Sesi Esai";
+  return "esaid — Unlock Sesi Wawancara";
 }
 
 export function buildChargePayload(
@@ -55,7 +55,7 @@ export function buildChargePayload(
     description: describeOrder(order),
     callback_url: `${settings.appUrl}/api/webhook/sumopod`,
     return_url: `${settings.appUrl}/?order=${order.id}`,
-    metadata: { product: order.product, kind: order.kind, source: "scholarprep" },
+    metadata: { product: order.product, kind: order.kind, source: "esaid" },
   };
 }
 

@@ -34,7 +34,10 @@ export function sessionView(session: InterviewSession): InterviewSessionView {
 }
 
 /** Validasi token unlock hasil pembayaran; hanya berlaku untuk sesi yang sama. */
-export function applyUnlockToken(session: InterviewSession, token: string | undefined): boolean {
+export async function applyUnlockToken(
+  session: InterviewSession,
+  token: string | undefined,
+): Promise<boolean> {
   if (session.unlocked) return true;
   if (!token) return false;
 
@@ -45,7 +48,7 @@ export function applyUnlockToken(session: InterviewSession, token: string | unde
   if (order.sessionId && order.sessionId !== session.id) return false;
 
   session.unlocked = true;
-  saveSession(session);
+  await saveSession(session);
   return true;
 }
 

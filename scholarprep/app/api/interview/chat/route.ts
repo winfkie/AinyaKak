@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = getSession(sessionId);
+  const session = await getSession(sessionId);
   if (!session) {
     return NextResponse.json({ error: "Sesi wawancara tidak ditemukan. Mulai sesi baru." }, { status: 404 });
   }
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, done: true, report: session.report, session: sessionView(session) });
   }
 
-  applyUnlockToken(session, unlockToken);
+  await applyUnlockToken(session, unlockToken);
 
   if (!session.unlocked && session.questionsAsked >= FREE_INTERVIEW_QUESTIONS) {
     return NextResponse.json({
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   if (session.questionsAsked >= TOTAL_INTERVIEW_QUESTIONS) {
     const report = await buildReport(session);
     session.finished = true;
-    saveSession(session);
+    await saveSession(session);
     return NextResponse.json({
       ok: true,
       done: true,

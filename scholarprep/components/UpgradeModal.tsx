@@ -41,6 +41,7 @@ export function UpgradeModal({
   kind,
   sessionId,
   preferSprint = false,
+  intent,
   onClose,
   onPaid,
 }: {
@@ -48,10 +49,13 @@ export function UpgradeModal({
   kind: "essay" | "interview";
   sessionId?: string;
   preferSprint?: boolean;
+  /** Paket yang sudah dipilih user sebelum modal dibuka (mis. dari beranda). */
+  intent?: Choice;
   onClose: () => void;
   onPaid: (orderId: string) => void;
 }) {
-  const initialChoice: Choice = sessionId && !preferSprint ? "session" : "sprint";
+  const initialChoice: Choice =
+    intent ?? (sessionId && !preferSprint ? "session" : "sprint");
   const [choice, setChoice] = useState<Choice>(initialChoice);
   const [stage, setStage] = useState<Stage>("choose");
   const [order, setOrder] = useState<CreatedOrder | null>(null);
@@ -152,7 +156,8 @@ export function UpgradeModal({
         } catch {
           /* lanjut ke pengalihan login */
         }
-        const redirect = `${window.location.pathname}?upgrade=${kind}`;
+        const target = window.location.pathname === "/" ? "/esai" : window.location.pathname;
+        const redirect = `${target}?upgrade=${choice}`;
         window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
         return;
       }
@@ -174,6 +179,21 @@ export function UpgradeModal({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Unlock sesi tanpa sesi aktif: antar user ke halaman yang ingin dibuka. */
+  async function goSession(path: "/esai" | "/wawancara") {
+    const target = `${path}?upgrade=session`;
+    try {
+      const me = await getJson<{ signedIn?: boolean }>("/api/account");
+      if (me.signedIn) {
+        window.location.href = target;
+        return;
+      }
+    } catch {
+      /* lanjut ke login */
+    }
+    window.location.href = `/login?redirect=${encodeURIComponent(target)}`;
   }
 
   if (!open) return null;
@@ -227,21 +247,25 @@ export function UpgradeModal({
 
               {stage === "choose" ? (
                 <div className="mt-5 space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => sessionId && setChoice("session")}
-                    disabled={!sessionId}
-                    className={`w-full rounded-xl border p-4 text-left transition ${
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={choice === "session"}
+                    onClick={() => setChoice("session")}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") setChoice("session");
+                    }}
+                    className={`w-full cursor-pointer rounded-xl border p-4 text-left transition ${
                       choice === "session"
                         ? "border-cobalt bg-cobalt-soft/60 ring-1 ring-cobalt"
-                        : "border-line bg-white hover:border-zinc-300"
-                    } ${!sessionId ? "cursor-not-allowed opacity-60" : ""}`}
+                        : "border-line bg-white hover:border-cobalt/40"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-[13.5px] font-semibold text-carbon">Unlock Sesi Ini</p>
                         <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                          Sekali bayar. Sesi ini langsung terbuka permanen, termasuk analisis detail
+                          Sekali bayar untuk satu sesi penuh, termasuk analisis detail
                           {kind === "interview" ? " dan laporan penilaian" : " dan draf rewrite"}.
                         </p>
                       </div>
@@ -249,12 +273,35 @@ export function UpgradeModal({
                         {rupiah(PRICE_SESSION)}
                       </span>
                     </div>
+
                     {!sessionId ? (
-                      <p className="mt-2 text-[11px] text-zinc-400">
-                        {kind === "essay" ? "Nilai esaimu dulu untuk membuka sesi ini." : "Mulai sesi wawancara dulu."}
-                      </p>
+                      <div className="mt-3 rounded-lg border border-line bg-canvas/70 p-2.5">
+                        <p className="text-[11px] font-medium text-muted">Buka sesi untuk:</p>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void goSession("/esai");
+                            }}
+                            className="rounded-lg border border-line bg-white px-2.5 py-2 text-[11.5px] font-semibold text-carbon transition hover:border-cobalt/40 hover:text-cobalt"
+                          >
+                            Cek Esai
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void goSession("/wawancara");
+                            }}
+                            className="rounded-lg border border-line bg-white px-2.5 py-2 text-[11.5px] font-semibold text-carbon transition hover:border-cobalt/40 hover:text-cobalt"
+                          >
+                            Simulasi Wawancara
+                          </button>
+                        </div>
+                      </div>
                     ) : null}
-                  </button>
+                  </div>
 
                   <button
                     type="button"
@@ -291,12 +338,19 @@ export function UpgradeModal({
                     </p>
                   ) : null}
 
-                  <button type="button" onClick={pay} disabled={busy} className="btn-primary w-full">
+                  <button
+                    type="button"
+                    onClick={pay}
+                    disabled={busy || (choice === "session" && !sessionId)}
+                    className="btn-primary w-full"
+                  >
                     {busy ? <Spinner /> : <IconLock className="h-4 w-4" />}
                     Lanjut ke pembayaran QRIS
                   </button>
                   <p className="text-center text-[10.5px] text-zinc-400">
-                    Pembayaran aman lewat QRIS. Akses menempel ke akunmu, bukan perangkat.
+                    {choice === "session" && !sessionId
+                      ? "Pilih dulu mau membuka sesi Cek Esai atau Simulasi Wawancara."
+                      : "Pembayaran aman lewat QRIS. Akses menempel ke akunmu, bukan perangkat."}
                   </p>
                 </div>
               ) : (

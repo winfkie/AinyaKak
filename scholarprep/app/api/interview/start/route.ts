@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { askPanelist, sessionView } from "@/lib/interview";
 import { consumeInterviewCredit, createSession, getQuota, quotaActive, saveSession } from "@/lib/store";
@@ -35,8 +36,17 @@ export async function POST(request: Request) {
   }
   recentStarts.set(key, Date.now());
 
-  const unlocked = user ? consumeInterviewCredit(user.id) : false;
-  const session = createSession({ ...parsed.value, userId: user?.id, userEmail: user?.email, unlocked });
+  const jar = await cookies();
+  const guestId = user ? undefined : jar.get("sp_gid")?.value;
+
+  const unlocked = user ? await consumeInterviewCredit(user.id) : false;
+  const session = await createSession({
+    ...parsed.value,
+    userId: user?.id,
+    userEmail: user?.email,
+    guestId,
+    unlocked,
+  });
   const panelist = await askPanelist(session, 0);
 
   session.turns.push({
@@ -46,9 +56,9 @@ export async function POST(request: Request) {
     at: new Date().toISOString(),
   });
   session.questionsAsked = 1;
-  saveSession(session);
+  await saveSession(session);
 
-  const quota = user ? getQuota(user.id, user.email) : null;
+  const quota = user ? await getQuota(user.id, user.email) : null;
 
   return NextResponse.json({
     ok: true,

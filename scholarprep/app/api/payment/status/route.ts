@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     remoteError = remote.error;
 
     if (remote.status === "PAID") {
-      order = markOrderPaid(order.id, "sumopod-status") ?? order;
+      order = (await markOrderPaid(order.id, "sumopod-status")) ?? order;
     } else if (remote.status) {
       order = updateOrder(order.id, { status: remote.status, lastProviderStatus: remote.status }) ?? order;
     }

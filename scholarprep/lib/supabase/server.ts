@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabaseConfigured } from "./config";
+import { isSessionDeletion } from "./cookie-guard";
 
 /** Klien Supabase berbasis cookie untuk Server Component & Route Handler. */
 export async function supabaseServer(): Promise<SupabaseClient | null> {
@@ -16,9 +17,11 @@ export async function supabaseServer(): Promise<SupabaseClient | null> {
       },
       setAll(cookiesToSet) {
         try {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            store.set(name, value, options);
-          });
+          cookiesToSet
+            .filter(({ value, options }) => !isSessionDeletion(value, options))
+            .forEach(({ name, value, options }) => {
+              store.set(name, value, options);
+            });
         } catch {
           /* dipanggil dari Server Component: aman diabaikan, middleware yang menyegarkan sesi */
         }

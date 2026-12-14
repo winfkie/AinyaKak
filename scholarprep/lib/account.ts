@@ -37,7 +37,7 @@ export interface AccountResponse {
   interviews: AccountInterview[];
 }
 
-export const ACCOUNT_EVENT = "scholarprep:account";
+export const ACCOUNT_EVENT = "esaid:account";
 
 export function notifyAccountChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(ACCOUNT_EVENT));

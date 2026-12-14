@@ -10,16 +10,16 @@ import { rupiah, shortDate } from "@/lib/account";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Akun & Riwayat — ScholarPrep",
+  title: "Akun & Riwayat — esaid",
 };
 
 export default async function AkunPage() {
   const user = await getAuthUser();
   if (!user) redirect("/login?redirect=/akun");
 
-  const quota = getQuota(user.id, user.email);
-  const essays = listEssaysForUser(user.id);
-  const sessions = listSessionsForUser(user.id);
+  const quota = await getQuota(user.id, user.email);
+  const essays = await listEssaysForUser(user.id);
+  const sessions = await listSessionsForUser(user.id);
   const orders = listOrdersForUser(user.id);
   const active = quotaActive(quota);
   const planLabel = active ? "Paket Sprint 1 Bulan" : "Gratis";

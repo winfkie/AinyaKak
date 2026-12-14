@@ -93,7 +93,7 @@ export async function POST(request: Request) {
   }
 
   if (status === "PAID") {
-    const paid = markOrderPaid(orderId, "webhook");
+    const paid = await markOrderPaid(orderId, "webhook");
     return NextResponse.json({
       ok: true,
       orderId,

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const id = (new URL(request.url).searchParams.get("id") || "").trim();
   if (!id) return NextResponse.json({ error: "Parameter id wajib diisi." }, { status: 400 });
 
-  const record = getEssay(id);
+  const record = await getEssay(id);
   if (!record) return NextResponse.json({ error: "Riwayat esai tidak ditemukan." }, { status: 404 });
 
   const user = await getAuthUser();

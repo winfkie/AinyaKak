@@ -22,7 +22,7 @@ import { IconArrowRight, IconCheck, IconLock, IconMessages, IconSend, IconX } fr
 import { UpgradeModal } from "./UpgradeModal";
 import { EngineBadge, Meter, ScoreRing, SectionLabel, Spinner } from "./ui";
 
-const DRAFT_KEY = "scholarprep:interview-draft";
+const DRAFT_KEY = "esaid:interview-draft";
 
 interface StartResponse {
   ok: boolean;
@@ -69,6 +69,7 @@ export function InterviewSim() {
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [preferSprint, setPreferSprint] = useState(false);
+  const [intent, setIntent] = useState<"session" | "sprint" | undefined>(undefined);
   const [history, setHistory] = useState<AccountResponse["interviews"]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -138,8 +139,9 @@ export function InterviewSim() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const upgrade = params.get("upgrade");
-    if (upgrade === "interview" || upgrade === "sprint") {
+    if (upgrade === "interview" || upgrade === "sprint" || upgrade === "session") {
       setPreferSprint(upgrade === "sprint");
+      setIntent(upgrade === "session" ? "session" : upgrade === "sprint" ? "sprint" : undefined);
       setPayOpen(true);
       const url = new URL(window.location.href);
       url.searchParams.delete("upgrade");
@@ -633,6 +635,7 @@ export function InterviewSim() {
         kind="interview"
         sessionId={sessionId}
         preferSprint={preferSprint}
+        intent={intent}
         onClose={() => setPayOpen(false)}
         onPaid={() => void afterPaid()}
       />

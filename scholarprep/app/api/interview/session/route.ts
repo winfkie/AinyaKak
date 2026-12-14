@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const id = (new URL(request.url).searchParams.get("id") || "").trim();
   if (!id) return NextResponse.json({ error: "Parameter id wajib diisi." }, { status: 400 });
 
-  const session = getSession(id);
+  const session = await getSession(id);
   if (!session) return NextResponse.json({ error: "Sesi wawancara tidak ditemukan." }, { status: 404 });
 
   const user = await getAuthUser();

@@ -24,7 +24,7 @@ export function ScoreRing({
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <div
         aria-hidden
-        className="absolute inset-2 rounded-full bg-gradient-to-br from-navy/[0.07] to-emerald/[0.07] blur-md"
+        className="absolute inset-2 rounded-full bg-gradient-to-br from-emerald/[0.10] to-emerald/[0.03] blur-md"
       />
       <svg width={size} height={size} className="relative -rotate-90">
         <circle
@@ -32,7 +32,7 @@ export function ScoreRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#E4E4E7"
+          stroke="#D1FAE5"
           strokeWidth={stroke}
         />
         <circle
@@ -45,16 +45,16 @@ export function ScoreRing({
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circumference}`}
           className="transition-[stroke-dasharray] duration-700 ease-out"
-          style={{ filter: `drop-shadow(0 2px 6px rgba(30,58,138,0.25))` }}
+          style={{ filter: `drop-shadow(0 2px 6px rgba(4,120,87,0.22))` }}
         />
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#2563EB" />
-            <stop offset="55%" stopColor="#2563EB" />
+            <stop offset="0%" stopColor="#065F46" />
+            <stop offset="55%" stopColor="#047857" />
             <stop offset="100%" stopColor="#059669" />
           </linearGradient>
           <linearGradient id={glowId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.25" />
+            <stop offset="0%" stopColor="#047857" stopOpacity="0.25" />
             <stop offset="100%" stopColor="#059669" stopOpacity="0.25" />
           </linearGradient>
         </defs>
@@ -66,7 +66,7 @@ export function ScoreRing({
         >
           {score}
         </span>
-        <span className="mt-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+        <span className="mt-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-emerald-700/70">
           {caption}
         </span>
       </div>
@@ -82,14 +82,10 @@ export function Meter({
   tone?: "navy" | "emerald" | "amber";
 }) {
   const fill =
-    tone === "emerald"
-      ? "from-emerald to-[#34B98A]"
-      : tone === "amber"
-        ? "from-amber-500 to-amber-400"
-        : "from-navy to-[#3B82F6]";
+    tone === "amber" ? "from-amber-500 to-amber-400" : "from-[#065F46] via-[#047857] to-[#059669]";
 
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/60">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECFDF5] ring-1 ring-inset ring-[#D1FAE5]">
       <div
         className={`h-full rounded-full bg-gradient-to-r ${fill} transition-[width] duration-700 ease-out`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
@@ -107,8 +103,8 @@ export function EngineBadge({
 }) {
   if (engine === "router") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-navy/[0.07] px-2.5 py-1 text-[11px] font-semibold text-navy ring-1 ring-inset ring-navy/10">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-2.5 py-1 text-[11px] font-semibold text-emerald-deep ring-1 ring-inset ring-emerald/15">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" />
         Dinilai AI
       </span>
     );

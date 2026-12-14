@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
-import { IconArrowRight, IconCheck, IconFileText, IconLock, IconMessages, IconSparkles } from "@/components/icons";
+import { PackageGrid } from "@/components/PackageGrid";
+import { SiteFooter } from "@/components/SiteFooter";
+import { IconArrowRight, IconCheck, IconFileText, IconLock, IconMessages } from "@/components/icons";
 import { Meter, ScoreRing } from "@/components/ui";
-import { PRICE_SESSION, PRICE_SPRINT } from "@/lib/types";
+
+// Status login & kuota dibaca dari cookie: jangan diprasimpan sebagai HTML statis.
+export const dynamic = "force-dynamic";
 
 const BARS = [
   { label: "Struktur & alur", score: 84 },
@@ -11,49 +15,9 @@ const BARS = [
   { label: "Gaya & kejelasan", score: 81 },
 ];
 
-const PACKAGES = [
-  {
-    name: "Gratis",
-    price: "Rp0",
-    note: "Coba dulu, tanpa kartu.",
-    items: ["1× skor ringkas esai", "2 pertanyaan wawancara", "Riwayat tersimpan di akun"],
-    cta: "Mulai gratis",
-    href: "/esai",
-    featured: false,
-  },
-  {
-    name: "Unlock Sesi",
-    price: `Rp${PRICE_SESSION.toLocaleString("id-ID")}`,
-    note: "Sekali bayar per sesi.",
-    items: [
-      "Analisis detail per paragraf",
-      "Draf rewrite siap pakai",
-      "7 pertanyaan + laporan penilaian",
-      "Akses permanen untuk sesi itu",
-    ],
-    cta: "Buka sesi",
-    href: "/esai",
-    featured: false,
-  },
-  {
-    name: "Paket Sprint",
-    price: `Rp${PRICE_SPRINT.toLocaleString("id-ID")}`,
-    note: "30 hari, paling hemat.",
-    items: [
-      "10× evaluasi esai lengkap + rewrite",
-      "6× sesi wawancara penuh",
-      "Semua jenis beasiswa",
-      "Buka sesi aktif sekarang juga",
-    ],
-    cta: "Ambil paket",
-    href: "/esai?upgrade=sprint",
-    featured: true,
-  },
-];
-
 export default function HomePage() {
   return (
-    <div className="min-h-dvh bg-white">
+    <div className="min-h-dvh bg-canvas">
       <SiteHeader />
 
       <main>
@@ -139,21 +103,33 @@ export default function HomePage() {
               {
                 title: "Tempel esai",
                 body: "Pilih beasiswa dan jenis esai. Minimal 100 kata, maksimal 1.500 kata.",
+                href: "/esai",
               },
               {
                 title: "Baca catatan",
                 body: "Skor lima dimensi, catatan per paragraf, dan risiko yang harus direvisi.",
+                href: "/esai",
               },
               {
                 title: "Latih wawancara",
                 body: "Tujuh pertanyaan adaptif, lalu laporan kekuatan dan langkah perbaikan.",
+                href: "/wawancara",
               },
             ].map((item, index) => (
-              <article key={item.title} className="card p-5">
-                <span className="step">{index + 1}</span>
-                <h2 className="mt-3 font-serif text-[16px] font-semibold text-carbon">{item.title}</h2>
+              <Link
+                key={item.title}
+                href={item.href}
+                className="card group p-5 transition duration-300 ease-out hover:-translate-y-1 hover:border-cobalt/40 hover:shadow-md"
+              >
+                <span className="step transition duration-300 group-hover:bg-cobalt group-hover:text-white group-hover:ring-4 group-hover:ring-cobalt/15">
+                  {index + 1}
+                </span>
+                <h2 className="mt-3 flex items-center gap-1.5 font-serif text-[16px] font-semibold text-carbon">
+                  {item.title}
+                  <IconArrowRight className="h-3.5 w-3.5 -translate-x-1 text-cobalt opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
+                </h2>
                 <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{item.body}</p>
-              </article>
+              </Link>
             ))}
           </div>
         </section>
@@ -170,71 +146,12 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="mt-7 grid gap-4 md:grid-cols-3">
-              {PACKAGES.map((pack) => (
-                <article
-                  key={pack.name}
-                  className={`relative flex flex-col rounded-2xl border bg-white p-5 ${
-                    pack.featured ? "border-cobalt shadow-lift ring-1 ring-cobalt" : "border-line shadow-card"
-                  }`}
-                >
-                  {pack.featured ? (
-                    <span className="absolute -top-2.5 left-5 rounded-full bg-cobalt px-2.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-white">
-                      Paling hemat
-                    </span>
-                  ) : null}
-                  <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-zinc-500">{pack.name}</p>
-                  <p className="mt-2 font-serif text-[28px] font-semibold tracking-tight text-carbon">{pack.price}</p>
-                  <p className="mt-0.5 text-[11.5px] text-muted">{pack.note}</p>
-                  <ul className="mt-4 flex-1 space-y-2 text-[12.5px] text-zinc-600">
-                    {pack.items.map((item) => (
-                      <li key={item} className="flex gap-2">
-                        <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald" />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    href={pack.href}
-                    className={`mt-5 w-full ${pack.featured ? "btn-primary" : "btn-ghost"}`}
-                  >
-                    {pack.cta} <IconArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </article>
-              ))}
-            </div>
-            <p className="mt-4 text-[11px] text-zinc-400">
-              Pembayaran QRIS. Akses menempel ke akun, bukan perangkat — bisa dibuka ulang kapan saja.
-            </p>
+            <PackageGrid />
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-2">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-carbon text-white">
-              <IconSparkles className="h-3.5 w-3.5" />
-            </span>
-            <span className="font-serif text-[15px] font-semibold text-carbon">ScholarPrep</span>
-          </div>
-          <nav className="flex flex-wrap items-center gap-4 text-[12px] text-zinc-500">
-            <Link href="/esai" className="transition hover:text-carbon">
-              Cek Esai
-            </Link>
-            <Link href="/wawancara" className="transition hover:text-carbon">
-              Wawancara
-            </Link>
-            <Link href="/akun" className="transition hover:text-carbon">
-              Akun
-            </Link>
-            <Link href="/login" className="transition hover:text-carbon">
-              Masuk
-            </Link>
-          </nav>
-          <p className="text-[11px] text-zinc-400">© 2026 ScholarPrep. Seleksi 2026.</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -22,7 +22,9 @@ import { IconArrowRight, IconCheck, IconFileText, IconLock, IconX } from "./icon
 import { UpgradeModal } from "./UpgradeModal";
 import { EngineBadge, Meter, ScoreRing, SectionLabel, Spinner } from "./ui";
 
-const DRAFT_KEY = "scholarprep:essay-draft";
+const DRAFT_KEY = "esaid:essay-draft";
+/** ID esai tamu yang menunggu dipindahkan ke akun setelah login. */
+const GUEST_KEY = "esaid:guest-essays";
 
 interface AnalyzeResponse {
   ok: boolean;
@@ -62,6 +64,7 @@ export function EssayScorer() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [preferSprint, setPreferSprint] = useState(false);
+  const [intent, setIntent] = useState<"session" | "sprint" | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -80,6 +83,27 @@ export function EssayScorer() {
       // abaikan; UI tetap bisa dipakai
     }
   }, []);
+
+  const claimGuestEssays = useCallback(async () => {
+    let ids: string[] = [];
+    try {
+      const raw = window.sessionStorage.getItem(GUEST_KEY);
+      if (raw) ids = (JSON.parse(raw) as string[]).filter((value) => typeof value === "string");
+    } catch {
+      // sessionStorage tidak tersedia — tidak ada yang perlu dipindahkan
+    }
+
+    try {
+      const data = await postJson<{ claimed: number }>("/api/essay/claim", { essayIds: ids });
+      window.sessionStorage.removeItem(GUEST_KEY);
+      if (data.claimed > 0) {
+        setNotice("Hasil evaluasi sebelum masuk sudah disimpan ke riwayat akunmu.");
+        void refreshAccount();
+      }
+    } catch {
+      // gagal sesaat: biarkan data tamu, coba lagi saat halaman dibuka berikutnya
+    }
+  }, [refreshAccount]);
 
   useEffect(() => {
     try {
@@ -118,6 +142,16 @@ export function EssayScorer() {
   }, [refreshAccount]);
 
   useEffect(() => {
+    if (!signedIn) return;
+    try {
+      if (!window.sessionStorage.getItem(GUEST_KEY)) return;
+    } catch {
+      return;
+    }
+    void claimGuestEssays();
+  }, [signedIn, claimGuestEssays]);
+
+  useEffect(() => {
     if (!ready) return;
     try {
       window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ scholarship, essayType, text, essayId }));
@@ -129,8 +163,9 @@ export function EssayScorer() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const upgrade = params.get("upgrade");
-    if (upgrade === "essay" || upgrade === "sprint") {
+    if (upgrade === "essay" || upgrade === "sprint" || upgrade === "session") {
       setPreferSprint(upgrade === "sprint");
+      setIntent(upgrade === "session" ? "session" : upgrade === "sprint" ? "sprint" : undefined);
       setPayOpen(true);
       const url = new URL(window.location.href);
       url.searchParams.delete("upgrade");
@@ -151,6 +186,17 @@ export function EssayScorer() {
       setQuota(data.quota);
       setSignedIn(data.signedIn);
       if (!data.unlocked) setNotice("Skor ringkas siap. Buka analisis detail untuk melihat catatan per paragraf dan draf rewrite.");
+      if (!data.signedIn) {
+        try {
+          const raw = window.sessionStorage.getItem(GUEST_KEY);
+          const list = raw ? (JSON.parse(raw) as string[]) : [];
+          const newId = data.essayId;
+          if (newId && !list.includes(newId)) list.push(newId);
+          window.sessionStorage.setItem(GUEST_KEY, JSON.stringify(list.slice(-5)));
+        } catch {
+          // penyimpanan penuh / mode privat
+        }
+      }
       void refreshAccount();
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
@@ -204,10 +250,28 @@ export function EssayScorer() {
 
   const remaining = quota?.essayCredits ?? 0;
   const canUseCredit = signedIn && remaining > 0;
+  const isSprint = quota?.plan === "sprint";
+  /** Badge kuota: status akun sebenarnya, bukan label tamu. */
+  const quotaLabel = !signedIn
+    ? "Gratis dicoba"
+    : canUseCredit
+      ? isSprint
+        ? `Sprint · ${remaining} esai`
+        : `${remaining} kuota esai`
+      : quota?.freeEssayUsed
+        ? "Kuota habis"
+        : "1 esai gratis";
+  const quotaTone = canUseCredit
+    ? "border-emerald/20 bg-emerald-soft text-emerald-deep"
+    : !signedIn
+      ? ""
+      : quota?.freeEssayUsed
+        ? "border-crimson/20 bg-crimson-soft text-crimson"
+        : "border-emerald/20 bg-emerald-soft text-emerald-deep";
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <section className="card p-5 sm:p-6">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <section className="card self-start p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="eyebrow">Evaluasi esai</p>
@@ -215,9 +279,13 @@ export function EssayScorer() {
               Esaimu dinilai per paragraf.
             </h1>
           </div>
-          <span className="chip shrink-0">
-            {signedIn ? (canUseCredit ? `${remaining} kuota esai` : "Gratis dicoba") : "Gratis dicoba"}
-          </span>
+          {ready ? (
+            <span className={`chip shrink-0 ${quotaTone}`}>{quotaLabel}</span>
+          ) : (
+            <span aria-hidden className="chip shrink-0 opacity-0">
+              &nbsp;
+            </span>
+          )}
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -274,7 +342,7 @@ export function EssayScorer() {
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="font-medium text-cobalt transition hover:text-blue-700"
+            className="font-medium text-emerald-700 transition hover:text-emerald-deep"
           >
             Riwayat Cek Esai ({history.length})
           </button>
@@ -286,7 +354,7 @@ export function EssayScorer() {
           </p>
         ) : null}
         {notice ? (
-          <p className="mt-3 rounded-lg border border-cobalt/15 bg-cobalt-soft px-3 py-2 text-[12px] text-cobalt">
+          <p className="mt-3 rounded-lg border border-emerald/15 bg-emerald-soft px-3 py-2 text-[12px] text-emerald-deep">
             {notice}
           </p>
         ) : null}
@@ -302,10 +370,10 @@ export function EssayScorer() {
         ) : null}
       </section>
 
-      <section className="card overflow-hidden">
+      <section className="card self-start overflow-hidden">
         {!analysis ? (
-          <div className="flex h-full min-h-[420px] flex-col items-center justify-center px-6 py-12 text-center">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl border border-line bg-canvas text-cobalt">
+          <div className="flex h-full min-h-[360px] flex-col items-center justify-center px-6 py-10 text-center">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl border border-emerald/15 bg-emerald-soft text-emerald-700">
               <IconFileText className="h-5 w-5" />
             </span>
             <h2 className="mt-4 font-serif text-lg font-semibold text-carbon">Panel skor menunggu esaimu</h2>
@@ -315,44 +383,44 @@ export function EssayScorer() {
           </div>
         ) : (
           <div className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <p className="eyebrow">Laporan penilaian</p>
-                <h2 className="mt-1.5 font-serif text-[20px] leading-tight text-carbon">{analysis.band}</h2>
-                <p className="mt-1 text-[12px] text-muted">{analysis.headline}</p>
+                <h2 className="mt-1 font-serif text-[19px] leading-tight text-carbon">{analysis.band}</h2>
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">{analysis.headline}</p>
               </div>
-              <ScoreRing score={analysis.score} size={112} />
+              <ScoreRing score={analysis.score} size={92} />
             </div>
 
-            <div className="mt-5 space-y-2">
+            <div className="mt-4 space-y-1.5 border-t border-line pt-3.5">
               {analysis.summary.map((paragraph) => (
-                <p key={paragraph.slice(0, 24)} className="text-[12.5px] leading-relaxed text-zinc-600">
+                <p key={paragraph.slice(0, 24)} className="text-[12px] leading-relaxed text-zinc-600">
                   {paragraph}
                 </p>
               ))}
             </div>
 
-            <div className="mt-5">
+            <div className="mt-4">
               <SectionLabel>Rincian dimensi</SectionLabel>
-              <div className="space-y-2.5">
+              <div className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2 sm:[&>*:last-child]:col-span-2">
                 {analysis.breakdown.map((item) => (
                   <div key={item.label}>
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-medium text-zinc-700">{item.label}</span>
-                      <span className="tnum font-semibold text-carbon">{item.score}</span>
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="truncate font-medium text-zinc-700">{item.label}</span>
+                      <span className="tnum shrink-0 font-semibold text-carbon">{item.score}</span>
                     </div>
                     <div className="mt-1">
-                      <Meter value={item.score} tone={item.score >= 80 ? "emerald" : "navy"} />
+                      <Meter value={item.score} tone="emerald" />
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3">
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3.5">
               <EngineBadge engine={analysis.meta.engine} model={analysis.meta.model} />
               {unlocked ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
                   <IconCheck className="h-3.5 w-3.5" /> Akses penuh
                 </span>
               ) : (
@@ -367,11 +435,11 @@ export function EssayScorer() {
                 <div>
                   <SectionLabel>Catatan per paragraf</SectionLabel>
                   <div className="space-y-2.5">
-                    {analysis.paragraphNotes.map((note) => (
-                      <article key={`${note.paragraph}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-line p-3">
+                    {analysis.paragraphNotes.map((note, index) => (
+                      <article key={`${index}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-line p-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                            Paragraf {note.paragraph}
+                            Paragraf {index + 1}
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -386,7 +454,9 @@ export function EssayScorer() {
                           </span>
                         </div>
                         <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-600">{note.weakness}</p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-cobalt">{note.suggestion}</p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-emerald-700">
+                          <span className="font-semibold">Saran:</span> {note.suggestion}
+                        </p>
                       </article>
                     ))}
                   </div>
@@ -433,31 +503,30 @@ export function EssayScorer() {
                 </div>
               </div>
             ) : (
-              <div className="relative mt-5">
-                <div aria-hidden className="locked space-y-3">
-                  <div className="h-4 w-2/3 rounded bg-zinc-200" />
-                  <div className="h-3 w-full rounded bg-zinc-100" />
-                  <div className="h-3 w-5/6 rounded bg-zinc-100" />
-                  <div className="h-3 w-4/5 rounded bg-zinc-100" />
-                  <div className="h-24 w-full rounded-xl bg-zinc-100" />
-                  <div className="h-3 w-3/4 rounded bg-zinc-100" />
-                </div>
-                <div className="absolute inset-0 flex items-center justify-center">
+              <div className="mt-3.5">
+                <div className="rounded-xl border border-emerald/20 bg-emerald-soft p-3.5">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-emerald-700 ring-1 ring-inset ring-emerald/15">
+                      <IconLock className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-semibold leading-snug text-carbon">
+                        Buka analisis detail per paragraf &amp; draf rewrite
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+                        {rupiah(15_000)} untuk sesi ini, atau Sprint 30 hari untuk 10 esai + 6 wawancara.
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setPreferSprint(false);
                       setPayOpen(true);
                     }}
-                    className="rounded-xl border border-line bg-white px-4 py-3 text-center shadow-card transition hover:border-cobalt/40"
+                    className="btn-primary mt-2.5 w-full py-2.5 text-[12.5px]"
                   >
-                    <span className="flex items-center justify-center gap-2 text-[12.5px] font-semibold text-carbon">
-                      <IconLock className="h-4 w-4 text-cobalt" />
-                      Buka analisis detail per paragraf &amp; draf rewrite
-                    </span>
-                    <span className="mt-1 block text-[11px] text-muted">
-                      Mulai {rupiah(15_000)} untuk sesi ini, atau paket Sprint 30 hari.
-                    </span>
+                    Buka analisis <IconArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -471,6 +540,7 @@ export function EssayScorer() {
         kind="essay"
         sessionId={essayId}
         preferSprint={preferSprint}
+        intent={intent}
         onClose={() => setPayOpen(false)}
         onPaid={() => void afterPaid()}
       />
@@ -505,11 +575,11 @@ export function EssayScorer() {
                         type="button"
                         onClick={() => void openHistory(item.id)}
                         disabled={historyBusy}
-                        className="w-full rounded-xl border border-line p-3 text-left transition hover:border-cobalt/40 hover:bg-cobalt-soft/40"
+                        className="w-full rounded-xl border border-line p-3 text-left transition hover:border-emerald/30 hover:bg-emerald-soft/50"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[12.5px] font-semibold text-carbon">{item.scholarship}</span>
-                          <span className="tnum font-serif text-[15px] font-semibold text-cobalt">{item.score}</span>
+                          <span className="tnum font-serif text-[15px] font-semibold text-emerald-700">{item.score}</span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-muted">
                           {item.essayType} · {shortDate(item.createdAt)}

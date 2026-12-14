@@ -1,8 +1,11 @@
 import { SiteHeader } from "@/components/SiteHeader";
 import { InterviewSim } from "@/components/InterviewSim";
 
+// Status login & kuota dibaca dari cookie: jangan diprasimpan sebagai HTML statis.
+export const dynamic = "force-dynamic";
+
 export const metadata = {
-  title: "Simulasi Wawancara Beasiswa — ScholarPrep",
+  title: "Simulasi Wawancara Beasiswa — esaid",
   description: "Tujuh pertanyaan adaptif dari panelis AI, plus laporan penilaian dan langkah perbaikan.",
 };
 

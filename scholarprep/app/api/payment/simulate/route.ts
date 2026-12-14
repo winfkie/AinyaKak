@@ -34,7 +34,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Order ${orderId} tidak ditemukan.` }, { status: 404 });
   }
 
-  const order = existing.status === "PAID" ? existing : markOrderPaid(orderId, "simulation");
+  const order =
+    existing.status === "PAID" ? existing : await markOrderPaid(orderId, "simulation");
   if (!order) {
     return NextResponse.json({ error: "Gagal menandai order sebagai PAID." }, { status: 500 });
   }

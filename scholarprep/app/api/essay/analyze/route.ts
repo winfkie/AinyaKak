@@ -15,6 +15,7 @@ import {
   quotaActive,
 } from "@/lib/store";
 import type { EssayAnalysis } from "@/lib/types";
+import type { Quota } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ function inflightKey(userId: string | undefined, text: string): string {
   return `${userId ?? "guest"}:${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
 }
 
-function quotaPayload(quota: ReturnType<typeof getQuota> | null) {
+function quotaPayload(quota: Quota | null) {
   if (!quota) return { plan: "free" as const, essayCredits: 0, interviewCredits: 0, freeEssayUsed: false };
   return {
     plan: quotaActive(quota) ? ("sprint" as const) : ("free" as const),
@@ -81,13 +82,13 @@ export async function POST(request: Request) {
   const guestId = knownGuest || randomUUID();
   const ownerKey = user ? user.id : `guest:${guestId}`;
 
-  const quota = getQuota(ownerKey, user?.email ?? "");
+  const quota = await getQuota(ownerKey, user?.email ?? "");
   let unlocked = false;
 
   if (user && quota.essayCredits > 0) {
-    unlocked = consumeEssayCredit(user.id);
+    unlocked = await consumeEssayCredit(user.id);
   } else if (!quota.freeEssayUsed) {
-    markFreeEssayUsed(ownerKey);
+    await markFreeEssayUsed(ownerKey);
   } else {
     const res = NextResponse.json(
       {
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
         error: user
           ? "Kuota evaluasi esai habis. Buka sesi ini atau paket Sprint untuk menilai esai berikutnya."
           : "Kesempatan gratis sudah dipakai. Masuk atau buat akun untuk membuka analisis lengkap.",
-        quota: quotaPayload(getQuota(ownerKey, user?.email ?? "")),
+        quota: quotaPayload(await getQuota(ownerKey, user?.email ?? "")),
       },
       { status: 402 },
     );
@@ -139,9 +140,10 @@ export async function POST(request: Request) {
       warning = "Analisis dibuat dengan mesin penilaian standar.";
     }
 
-    const record = createEssay({
+    const record = await createEssay({
       userId: user?.id,
       userEmail: user?.email,
+      guestId: user ? undefined : guestId,
       scholarship: essay.scholarship,
       essayType: essay.essayType,
       wordCount: words,
@@ -155,7 +157,7 @@ export async function POST(request: Request) {
       unlocked,
       essayId: record.id,
       signedIn: Boolean(user),
-      quota: quotaPayload(getQuota(ownerKey, user?.email ?? "")),
+      quota: quotaPayload(await getQuota(ownerKey, user?.email ?? "")),
       warning,
     });
     if (!knownGuest) res.cookies.set("sp_gid", guestId, COOKIE);

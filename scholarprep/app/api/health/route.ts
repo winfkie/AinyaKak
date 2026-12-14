@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { routerInfo } from "@/lib/router";
+import { storeMode } from "@/lib/store";
+import { storeModeNote } from "@/lib/supabase/admin";
 import { sumopodSettings } from "@/lib/sumopod";
 import { PRICE_IDR } from "@/lib/types";
 
@@ -12,7 +14,7 @@ export async function GET() {
 
   return NextResponse.json({
     ok: true,
-    app: "ScholarPrep",
+    app: "esaid",
     version: "1.0.0",
     router: {
       baseUrl: router.baseUrl,
@@ -26,6 +28,8 @@ export async function GET() {
       baseUrl: sumopod.baseUrl,
       webhookPath: "/api/webhook/sumopod",
     },
+    store: storeMode(),
+    storeNote: storeModeNote(),
     price: PRICE_IDR,
     time: new Date().toISOString(),
   });

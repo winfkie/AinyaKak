@@ -44,14 +44,14 @@ export async function POST(request: Request) {
     }
 
     if (kind === "interview") {
-      const session = getSession(sessionId);
+      const session = await getSession(sessionId);
       if (!session) return NextResponse.json({ error: "Sesi wawancara tidak ditemukan." }, { status: 404 });
       if (session.userId && session.userId !== user?.id) {
         return NextResponse.json({ error: "Sesi ini milik akun lain." }, { status: 403 });
       }
       if (session.unlocked) return NextResponse.json({ error: "Sesi ini sudah terbuka." }, { status: 409 });
     } else {
-      const essay = getEssay(sessionId);
+      const essay = await getEssay(sessionId);
       if (!essay) return NextResponse.json({ error: "Sesi esai tidak ditemukan." }, { status: 404 });
       if (essay.userId && essay.userId !== user?.id) {
         return NextResponse.json({ error: "Sesi ini milik akun lain." }, { status: 403 });

@@ -21,12 +21,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "sessionId wajib diisi." }, { status: 400 });
   }
 
-  const session = getSession(sessionId);
+  const session = await getSession(sessionId);
   if (!session) {
     return NextResponse.json({ error: "Sesi tidak ditemukan." }, { status: 404 });
   }
 
-  applyUnlockToken(session, unlockToken);
+  await applyUnlockToken(session, unlockToken);
 
   if (!session.unlocked) {
     return NextResponse.json(
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
 
   const report = await buildReport(session);
   session.finished = true;
-  saveSession(session);
+  await saveSession(session);
 
   return NextResponse.json({ ok: true, report, session: sessionView(session) });
 }

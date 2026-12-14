@@ -1,5 +1,11 @@
 import type { Config } from "tailwindcss";
+import colors from "tailwindcss/colors";
 
+/**
+ * Palet "Warm Editorial Academic".
+ * Token lama (carbon/cobalt/navy) dipertahankan sebagai alias agar komponen
+ * yang sudah ada otomatis mengikuti palet baru.
+ */
 const config: Config = {
   content: [
     "./app/**/*.{ts,tsx}",
@@ -9,20 +15,28 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#F8FAFC",
-        carbon: "#18181B",
-        cobalt: "#2563EB",
-        "cobalt-soft": "#EFF6FF",
-        line: "#E4E4E7",
-        muted: "#52525B",
+        canvas: "#FAF9F6",
+        carbon: "#1C1917",
+        "carbon-hover": "#292524",
+        cobalt: "#0F766E",
+        "cobalt-deep": "#115E59",
+        "cobalt-soft": "#F0FDFA",
+        line: "#E7E5E4",
+        muted: "#57534E",
+        ink: "#1C1917",
+        emerald: "#15803D",
+        "emerald-700": "#047857",
+        "emerald-deep": "#166534",
+        "emerald-soft": "#F0FDF4",
+        amber: "#D97706",
+        "amber-soft": "#FFFBEB",
         crimson: "#E11D48",
         "crimson-soft": "#FFF1F2",
-        navy: "#2563EB",
-        "navy-deep": "#18181B",
-        "navy-soft": "#EFF6FF",
-        emerald: "#059669",
-        "emerald-deep": "#047857",
-        ink: "#09090B",
+        navy: "#0F766E",
+        "navy-deep": "#1C1917",
+        "navy-soft": "#F0FDFA",
+        zinc: colors.stone,
+        slate: colors.stone,
       },
       fontFamily: {
         sans: [
@@ -47,10 +61,11 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(9,9,11,0.04), 0 14px 32px -24px rgba(9,9,11,0.22)",
-        lift: "0 2px 6px rgba(9,9,11,0.05), 0 32px 64px -32px rgba(9,9,11,0.28)",
-        navy: "0 10px 24px -16px rgba(24,24,27,0.55), inset 0 1px 0 rgba(255,255,255,0.12)",
-        accent: "0 10px 24px -16px rgba(37,99,235,0.6), inset 0 1px 0 rgba(255,255,255,0.16)",
+        card: "0 1px 2px rgba(28,25,23,0.04), 0 14px 32px -26px rgba(28,25,23,0.28)",
+        lift: "0 2px 6px rgba(28,25,23,0.05), 0 32px 64px -34px rgba(28,25,23,0.32)",
+        navy: "0 10px 24px -16px rgba(28,25,23,0.55), inset 0 1px 0 rgba(255,255,255,0.12)",
+        accent: "0 10px 24px -16px rgba(15,118,110,0.55), inset 0 1px 0 rgba(255,255,255,0.16)",
+        warm: "0 18px 40px -30px rgba(120,83,45,0.35)",
       },
       keyframes: {
         "fade-up": {

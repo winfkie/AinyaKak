@@ -17,7 +17,7 @@ const serif = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "ScholarPrep — Skor Esai & Simulasi Wawancara Beasiswa",
+  title: "esaid — Skor Esai & Simulasi Wawancara Beasiswa",
   description:
     "Nilai esai beasiswa per paragraf dan latih wawancara dengan panelis AI. Skor 0-100, catatan kelemahan, draf rewrite, dan laporan penilaian.",
   keywords: [
@@ -27,11 +27,11 @@ export const metadata: Metadata = {
     "LPDP",
     "Chevening",
     "IISMA",
-    "ScholarPrep",
+    "esaid",
   ],
-  authors: [{ name: "ScholarPrep" }],
+  authors: [{ name: "esaid" }],
   openGraph: {
-    title: "ScholarPrep — Skor Esai & Simulasi Wawancara Beasiswa",
+    title: "esaid — Skor Esai & Simulasi Wawancara Beasiswa",
     description:
       "Esaimu dinilai, wawancaramu diuji — sebelum panelis asli. Skor 0-100, analisis per paragraf, dan laporan penilaian.",
     type: "website",
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#18181B",
+  themeColor: "#FAF9F6",
   width: "device-width",
   initialScale: 1,
 };

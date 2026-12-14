@@ -367,7 +367,7 @@ export function fallbackEssayAnalysis(req: EssayRequest, reason?: string): Essay
     rewrite: buildRewrite(req, m, keywords),
     meta: {
       engine: "fallback",
-      model: "scholarprep-standard",
+      model: "esaid-standard",
       latencyMs: 0,
       generatedAt: new Date().toISOString(),
       note: "Analisis dibuat dengan mesin penilaian standar.",
@@ -515,7 +515,7 @@ export function fallbackInterviewReport(
     sampleAnswer: `Saya melihat masalahnya langsung saat [konteks spesifik]. Sebagai [peran], saya menangani [tugas] dan hasilnya [angka]. Dari situ saya sadar kompetensi saya di [celah] masih kurang, dan itu yang ingin saya tutup lewat ${setup.major || "program studi ini"}. Setelah lulus saya kembali ke [institusi] untuk [peran], dengan target [angka] dalam dua tahun. Bagi ${setup.scholarship}, rencana ini masuk akal karena [alasan spesifik].`,
     meta: {
       engine: "fallback",
-      model: "scholarprep-standard",
+      model: "esaid-standard",
       latencyMs: 0,
       generatedAt: new Date().toISOString(),
       note: "Laporan dibuat dengan mesin penilaian standar.",

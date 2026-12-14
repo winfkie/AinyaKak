@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/LoginForm";
-import { IconSparkles } from "@/components/icons";
+import { SiteHeader } from "@/components/SiteHeader";
 import { getAuthUser } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/config";
 
@@ -28,17 +27,7 @@ export default async function LoginPage({
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <header className="border-b border-line bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <Link href="/" className="flex items-center gap-2">
-            <IconSparkles className="h-[18px] w-[18px] text-cobalt" />
-            <span className="font-serif text-[18px] font-semibold tracking-tight text-carbon">ScholarPrep</span>
-          </Link>
-          <Link href="/" className="text-[12.5px] font-medium text-muted transition hover:text-carbon">
-            Kembali
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto grid max-w-5xl gap-8 px-5 py-10 sm:py-14 md:grid-cols-[1fr_400px] md:items-start">
         <section className="max-w-md">

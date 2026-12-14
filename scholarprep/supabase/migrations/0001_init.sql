@@ -1,6 +1,6 @@
--- ScholarPrep — skema riwayat & kuota (Supabase / Postgres)
+-- esaid — skema riwayat & kuota (Supabase / Postgres)
 -- Jalankan di Supabase Dashboard → SQL Editor (branch main), lalu set
--- SCHOLARPREP_STORE=supabase di .env.local bila adapter Supabase diaktifkan.
+-- ESAID_STORE=supabase di .env.local bila adapter Supabase diaktifkan.
 
 create extension if not exists "pgcrypto";
 

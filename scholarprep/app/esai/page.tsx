@@ -1,8 +1,11 @@
 import { SiteHeader } from "@/components/SiteHeader";
 import { EssayScorer } from "@/components/EssayScorer";
 
+// Status login & kuota dibaca dari cookie: jangan diprasimpan sebagai HTML statis.
+export const dynamic = "force-dynamic";
+
 export const metadata = {
-  title: "Cek Esai Beasiswa — ScholarPrep",
+  title: "Cek Esai Beasiswa — esaid",
   description: "Nilai esai beasiswa per paragraf. Skor 0–100, catatan revisi, dan draf rewrite.",
 };
 
