@@ -31,7 +31,7 @@ export const PLANS: Plan[] = [
   },
   {
     id: "pro",
-    name: "Pro Solo",
+    name: "Solo Pass",
     tagline: "Buat kamu yang serius mau menang lomba",
     price: 29000,
     priceLabel: "Rp29.000",
@@ -43,24 +43,24 @@ export const PLANS: Plan[] = [
       "Analitik progres & export laporan",
       "Prioritas pemrosesan AI",
     ],
-    cta: "Upgrade ke Pro",
+    cta: "Upgrade ke Solo Pass",
     highlight: true,
   },
   {
     id: "team",
-    name: "Team Pack",
+    name: "Squad",
     tagline: "Buat 1 tim lomba hingga 5 orang",
     price: 69000,
     priceLabel: "Rp69.000",
     period: "/bulan",
     features: [
-      "Semua fitur Pro Solo",
+      "Semua fitur Solo Pass",
       "1 tim hingga 5 anggota",
       "Shared history & leaderboard tim",
       "Latihan Q&A lintas peran",
       "Golden Answer library tim",
     ],
-    cta: "Upgrade ke Team",
+    cta: "Upgrade ke Squad",
   },
 ];
 

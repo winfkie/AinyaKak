@@ -226,7 +226,11 @@ Tugas: audit penyampaian pitch oral. Balas HANYA JSON valid dengan bentuk:
 }
 
 Aturan:
-- deliveryScore menilai kejelasan, tempo, filler, dan kekuatan persuasif (0-10, satu desimal).
+- deliveryScore menilai kejelasan, tempo, filler, dan kekuatan persuasif (0-10, satu desimal) berdasarkan rubrik objektif:
+  (a) Clarity & Hook (Kejelasan Masalah & Pembuka)
+  (b) Structure & Flow (Alur Logika: Problem, Solution, Business Model/Impact)
+  (c) Delivery, Tempo & Filler Words (Kecepatan bicara WPM ideal 110-155 & minimnya kata pengisi)
+  (d) Persuasiveness & Defense Readiness (Ketajaman argumen & kesiapan menghadapi pertanyaan juri/penguji)
 - Deteksi filler words: "eee", "anu", "kayak", "mungkin", "jujur", "um", "like", "hmm", "gitu", "gini", "sebenarnya", "kira-kira".
 - rewrites: maksimal 5 frasa yang terlalu casual/kurang jelas, beri versi yang lebih tajam & persuasif. reason singkat dan suportif.
 - narrative: cek apakah transkrip mengandung Problem, Solution, dan Business Model yang jelas.

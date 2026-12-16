@@ -31,8 +31,8 @@ const FAQ = [
     a: "Bisa. Ini langganan bulanan, nggak ada kontrak. Kalau nggak diperpanjang, akun balik ke Free dan riwayat latihan tetap aman.",
   },
   {
-    q: "Beda Pro Solo sama Team Pack?",
-    a: "Pro Solo buat kamu sendiri: unlimited sesi sampai 15 menit plus semua persona juri. Team Pack nambah kapasitas 1 tim sampai 5 orang, shared history, dan Golden Answer library bareng.",
+    q: "Beda Solo Pass sama Squad?",
+    a: "Solo Pass buat kamu sendiri: unlimited sesi sampai 15 menit plus semua persona juri. Squad nambah kapasitas 1 tim sampai 5 orang, shared history, dan Golden Answer library bareng.",
   },
 ];
 
@@ -189,7 +189,7 @@ export default function PricingClient() {
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
         {[
           { icon: Zap, title: "Verifikasi jelas", body: "Unggah bukti bayar lalu paket aktif setelah dicek dan disetujui." },
-          { icon: Users, title: "Ramah tim", body: "Team Pack muat sampai 5 orang buat latihan bareng." },
+          { icon: Users, title: "Ramah tim", body: "Squad muat sampai 5 orang buat latihan bareng." },
           { icon: BadgeCheck, title: "Tanpa kontrak", body: "Langganan bulanan, berhenti kapan aja tanpa drama." },
         ].map((item) => (
           <div key={item.title} className="flex items-start gap-3 rounded-2xl tactile-card p-4">
