@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="esaid-mark" x1="3" y1="2" x2="25" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#065F46"/>
+      <stop offset="0.55" stop-color="#047857"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 2.4C22.6 2.4 25.6 5.4 25.6 14C25.6 22.6 22.6 25.6 14 25.6C5.4 25.6 2.4 22.6 2.4 14C2.4 5.4 5.4 2.4 14 2.4Z" fill="url(#esaid-mark)"/>
+  <g transform="translate(0.85 -0.35)">
+    <path d="M9 14.1C11.8 13.4 16.2 13.3 19.4 13.9" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M19.4 13.9C19.2 10.4 16.6 8.4 13.5 8.6C10.2 8.8 8.2 11.4 8.4 14.5C8.6 17.7 11.3 19.7 14.5 19.4C16.6 19.2 18.3 18.2 19.1 16.6" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>
