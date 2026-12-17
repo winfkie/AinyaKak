@@ -530,7 +530,7 @@ async function edgeFunctionErrorMessage(error: unknown) {
         detail = body.trim()
       }
       if (context.status === 404) return 'Fungsi AI belum ditemukan di Supabase. Deploy fungsi researchlens-ai terlebih dahulu.'
-      if (detail === 'Konfigurasi server AI belum lengkap (OPENAI_API_KEY).') return 'Secret OPENAI_API_KEY belum dikonfigurasi untuk Edge Function di Supabase.'
+      if (detail === 'Konfigurasi server AI belum lengkap (GEMINI_API_KEY).') return 'Secret GEMINI_API_KEY belum dikonfigurasi untuk Edge Function di Supabase.'
       if (detail.startsWith('Kuota AI bulanan sudah habis')) return detail
       if (detail) return detail
       return `Layanan AI gagal (HTTP ${context.status}). Periksa deployment dan log Edge Function di Supabase.`
