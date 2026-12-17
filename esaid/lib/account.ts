@@ -38,6 +38,14 @@ export interface AccountResponse {
 }
 
 export const ACCOUNT_EVENT = "esaid:account";
+export const UPGRADE_EVENT = "esaid:upgrade";
+
+/** Buka modal paket dari komponen mana pun tanpa navigasi ulang halaman. */
+export function openUpgrade(intent: "session" | "sprint" | "essay" | "interview" = "sprint"): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<string>(UPGRADE_EVENT, { detail: intent }));
+  }
+}
 
 export function notifyAccountChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(ACCOUNT_EVENT));

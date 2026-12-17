@@ -39,11 +39,15 @@ export async function POST(request: Request) {
   }
 
   if (product === "session") {
-    if (!kind || !sessionId) {
-      return NextResponse.json({ error: "kind dan sessionId wajib untuk membuka satu sesi." }, { status: 400 });
+    if (!kind) {
+      return NextResponse.json({ error: "kind wajib untuk membuka satu sesi." }, { status: 400 });
     }
 
-    if (kind === "interview") {
+    // Tanpa sessionId (dibeli dari navbar / halaman lain): setelah PAID kredit 1 sesi
+    // sesuai kind ditambahkan ke kuota akun.
+    if (!sessionId) {
+      // lanjut membuat order
+    } else if (kind === "interview") {
       const session = await getSession(sessionId);
       if (!session) return NextResponse.json({ error: "Sesi wawancara tidak ditemukan." }, { status: 404 });
       if (session.userId && session.userId !== user?.id) {

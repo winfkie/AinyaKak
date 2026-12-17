@@ -1,9 +1,11 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, getJson, postJson } from "@/lib/client";
 import {
   ACCOUNT_EVENT,
+  UPGRADE_EVENT,
   notifyAccountChanged,
   rupiah,
   shortDate,
@@ -18,7 +20,7 @@ import {
   type EssayType,
   type Scholarship,
 } from "@/lib/types";
-import { IconArrowRight, IconCheck, IconFileText, IconLock, IconX } from "./icons";
+import { IconArrowRight, IconCheck, IconChevronDown, IconFileText, IconLock, IconX } from "./icons";
 import { UpgradeModal } from "./UpgradeModal";
 import { EngineBadge, Meter, ScoreRing, SectionLabel, Spinner } from "./ui";
 
@@ -67,6 +69,10 @@ export function EssayScorer() {
   const [intent, setIntent] = useState<"session" | "sprint" | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const searchParams = useSearchParams();
+  const [activeDim, setActiveDim] = useState<string | null>(null);
+  const [collapsedNotes, setCollapsedNotes] = useState<number[]>([]);
+  const [rewriteOpen, setRewriteOpen] = useState(true);
 
   const words = useMemo(() => wordCount(text), [text]);
   const tooShort = words > 0 && words < MIN_WORDS;
@@ -161,8 +167,7 @@ export function EssayScorer() {
   }, [ready, scholarship, essayType, text, essayId]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const upgrade = params.get("upgrade");
+    const upgrade = searchParams.get("upgrade");
     if (upgrade === "essay" || upgrade === "sprint" || upgrade === "session") {
       setPreferSprint(upgrade === "sprint");
       setIntent(upgrade === "session" ? "session" : upgrade === "sprint" ? "sprint" : undefined);
@@ -171,6 +176,18 @@ export function EssayScorer() {
       url.searchParams.delete("upgrade");
       window.history.replaceState({}, "", url.toString());
     }
+  }, [searchParams]);
+
+  // Tombol "+ Isi Kuota / Upgrade" di navbar: buka modal tanpa reload saat sudah di /esai.
+  useEffect(() => {
+    function onUpgrade(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      setPreferSprint(detail !== "session");
+      setIntent(detail === "session" ? "session" : "sprint");
+      setPayOpen(true);
+    }
+    window.addEventListener(UPGRADE_EVENT, onUpgrade);
+    return () => window.removeEventListener(UPGRADE_EVENT, onUpgrade);
   }, []);
 
   async function analyze() {
@@ -403,18 +420,45 @@ export function EssayScorer() {
             <div className="mt-4">
               <SectionLabel>Rincian dimensi</SectionLabel>
               <div className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2 sm:[&>*:last-child]:col-span-2">
-                {analysis.breakdown.map((item) => (
-                  <div key={item.label}>
-                    <div className="flex items-center justify-between gap-2 text-[12px]">
-                      <span className="truncate font-medium text-zinc-700">{item.label}</span>
-                      <span className="tnum shrink-0 font-semibold text-carbon">{item.score}</span>
-                    </div>
-                    <div className="mt-1">
-                      <Meter value={item.score} tone="emerald" />
-                    </div>
-                  </div>
-                ))}
+                {analysis.breakdown.map((item) => {
+                  const active = activeDim === item.label;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setActiveDim(active ? null : item.label)}
+                      className={`block w-full rounded-lg px-1.5 py-1 text-left transition ${
+                        active ? "bg-emerald-soft ring-1 ring-inset ring-emerald/20" : "hover:bg-canvas"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12px]">
+                        <span className={`truncate font-medium ${active ? "text-emerald-deep" : "text-zinc-700"}`}>
+                          {item.label}
+                        </span>
+                        <span className="tnum shrink-0 font-semibold text-carbon">{item.score}</span>
+                      </div>
+                      <div className="mt-1">
+                        <Meter value={item.score} tone="emerald" />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
+              {(() => {
+                const selected = analysis.breakdown.find((item) => item.label === activeDim);
+                if (!selected) return null;
+                return (
+                  <div className="mt-2.5 rounded-xl border border-emerald/15 bg-emerald-soft p-3">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-emerald-deep">
+                      {selected.label} · {selected.score}
+                    </p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-zinc-600">
+                      {selected.note || "Catatan dimensi ini tersedia setelah kamu membuka akses sesi."}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3.5">
@@ -435,30 +479,51 @@ export function EssayScorer() {
                 <div>
                   <SectionLabel>Catatan per paragraf</SectionLabel>
                   <div className="space-y-2.5">
-                    {analysis.paragraphNotes.map((note, index) => (
-                      <article key={`${index}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-line p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                            Paragraf {index + 1}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                              note.severity === "tinggi"
-                                ? "bg-crimson-soft text-crimson"
-                                : note.severity === "sedang"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-zinc-100 text-zinc-600"
-                            }`}
+                    {analysis.paragraphNotes.map((note, index) => {
+                      const open = !collapsedNotes.includes(index);
+                      return (
+                        <article key={`${index}-${note.weakness.slice(0, 12)}`} className="rounded-xl border border-line p-3">
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            onClick={() =>
+                              setCollapsedNotes((list) =>
+                                list.includes(index) ? list.filter((value) => value !== index) : [...list, index],
+                              )
+                            }
+                            className="flex w-full items-center justify-between gap-2 text-left"
                           >
-                            {note.severity}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-600">{note.weakness}</p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-emerald-700">
-                          <span className="font-semibold">Saran:</span> {note.suggestion}
-                        </p>
-                      </article>
-                    ))}
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                              Paragraf {index + 1}
+                            </span>
+                            <span className="flex items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  note.severity === "tinggi"
+                                    ? "bg-crimson-soft text-crimson"
+                                    : note.severity === "sedang"
+                                      ? "bg-amber-50 text-amber-700"
+                                      : "bg-zinc-100 text-zinc-600"
+                                }`}
+                              >
+                                {note.severity}
+                              </span>
+                              <IconChevronDown
+                                className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition ${open ? "rotate-180" : ""}`}
+                              />
+                            </span>
+                          </button>
+                          {open ? (
+                            <>
+                              <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-600">{note.weakness}</p>
+                              <p className="mt-1 text-[12px] leading-relaxed text-emerald-700">
+                                <span className="font-semibold">Saran:</span> {note.suggestion}
+                              </p>
+                            </>
+                          ) : null}
+                        </article>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -488,17 +553,42 @@ export function EssayScorer() {
                 </div>
 
                 <div>
-                  <SectionLabel>Draf rewrite</SectionLabel>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <SectionLabel>Draf rewrite</SectionLabel>
+                    <button
+                      type="button"
+                      aria-expanded={rewriteOpen}
+                      onClick={() => setRewriteOpen((value) => !value)}
+                      className="mb-3 inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:border-emerald/30"
+                    >
+                      {rewriteOpen ? "Sembunyikan" : "Tampilkan draf"}
+                      <IconChevronDown
+                        className={`h-3.5 w-3.5 transition ${rewriteOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
+                  </div>
                   <div className="rounded-xl border border-line bg-canvas p-3.5">
                     <p className="text-[12px] font-semibold text-carbon">{analysis.rewrite.title}</p>
-                    <div className="mt-2 space-y-2">
-                      {analysis.rewrite.paragraphs.map((paragraph, index) => (
-                        <p key={index} className="text-[12px] leading-relaxed text-zinc-600">
-                          {paragraph}
-                        </p>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-[11px] italic text-zinc-400">{analysis.rewrite.closingNote}</p>
+                    {rewriteOpen ? (
+                      <>
+                        <div className="mt-2 space-y-2.5">
+                          {analysis.rewrite.paragraphs.map((paragraph, index) => (
+                            <div key={index}>
+                              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-zinc-400">
+                                Paragraf {index + 1}
+                              </p>
+                              <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-600">{paragraph}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-[11px] italic text-zinc-400">{analysis.rewrite.closingNote}</p>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                        {analysis.rewrite.paragraphs.length} paragraf draf tersembunyi. Tekan Tampilkan draf untuk
+                        membaca ulang.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

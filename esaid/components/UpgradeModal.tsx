@@ -57,6 +57,8 @@ export function UpgradeModal({
   const initialChoice: Choice =
     intent ?? (sessionId && !preferSprint ? "session" : "sprint");
   const [choice, setChoice] = useState<Choice>(initialChoice);
+  /** Sub-pilihan Unlock Sesi Ini (Cek Esai / Simulasi Wawancara) tanpa pindah halaman. */
+  const [sessionTarget, setSessionTarget] = useState<"essay" | "interview" | null>(null);
   const [stage, setStage] = useState<Stage>("choose");
   const [order, setOrder] = useState<CreatedOrder | null>(null);
   const [demoMode, setDemoMode] = useState(false);
@@ -66,6 +68,7 @@ export function UpgradeModal({
 
   const reset = useCallback(() => {
     setChoice(initialChoice);
+    setSessionTarget(null);
     setStage("choose");
     setOrder(null);
     setDemoMode(false);
@@ -125,14 +128,18 @@ export function UpgradeModal({
     return () => window.clearInterval(timer);
   }, [open, stage, orderId]);
 
+  const effectiveKind: "essay" | "interview" =
+    choice === "session" && !sessionId ? sessionTarget ?? kind : kind;
+  const sessionNeedsTarget = choice === "session" && !sessionId && !sessionTarget;
+
   async function pay() {
-    if (busy) return;
+    if (busy || sessionNeedsTarget) return;
     setBusy(true);
     setError(null);
     try {
       const data = await postJson<CreateResponse>("/api/payment/create", {
         product: choice,
-        kind,
+        kind: effectiveKind,
         sessionId,
       });
       setOrder(data.order);
@@ -145,7 +152,7 @@ export function UpgradeModal({
           if (me.signedIn !== false) {
             const retry = await postJson<CreateResponse>("/api/payment/create", {
               product: choice,
-              kind,
+              kind: effectiveKind,
               sessionId,
             });
             setOrder(retry.order);
@@ -179,21 +186,6 @@ export function UpgradeModal({
     } finally {
       setBusy(false);
     }
-  }
-
-  /** Unlock sesi tanpa sesi aktif: antar user ke halaman yang ingin dibuka. */
-  async function goSession(path: "/esai" | "/wawancara") {
-    const target = `${path}?upgrade=session`;
-    try {
-      const me = await getJson<{ signedIn?: boolean }>("/api/account");
-      if (me.signedIn) {
-        window.location.href = target;
-        return;
-      }
-    } catch {
-      /* lanjut ke login */
-    }
-    window.location.href = `/login?redirect=${encodeURIComponent(target)}`;
   }
 
   if (!open) return null;
@@ -280,21 +272,33 @@ export function UpgradeModal({
                         <div className="mt-2 grid grid-cols-2 gap-2">
                           <button
                             type="button"
+                            aria-pressed={choice === "session" && sessionTarget === "essay"}
                             onClick={(event) => {
                               event.stopPropagation();
-                              void goSession("/esai");
+                              setChoice("session");
+                              setSessionTarget("essay");
                             }}
-                            className="rounded-lg border border-line bg-white px-2.5 py-2 text-[11.5px] font-semibold text-carbon transition hover:border-cobalt/40 hover:text-cobalt"
+                            className={`rounded-lg border px-2.5 py-2 text-[11.5px] font-semibold transition ${
+                              choice === "session" && sessionTarget === "essay"
+                                ? "border-cobalt bg-white text-cobalt ring-1 ring-cobalt"
+                                : "border-line bg-white text-carbon hover:border-cobalt/40 hover:text-cobalt"
+                            }`}
                           >
                             Cek Esai
                           </button>
                           <button
                             type="button"
+                            aria-pressed={choice === "session" && sessionTarget === "interview"}
                             onClick={(event) => {
                               event.stopPropagation();
-                              void goSession("/wawancara");
+                              setChoice("session");
+                              setSessionTarget("interview");
                             }}
-                            className="rounded-lg border border-line bg-white px-2.5 py-2 text-[11.5px] font-semibold text-carbon transition hover:border-cobalt/40 hover:text-cobalt"
+                            className={`rounded-lg border px-2.5 py-2 text-[11.5px] font-semibold transition ${
+                              choice === "session" && sessionTarget === "interview"
+                                ? "border-cobalt bg-white text-cobalt ring-1 ring-cobalt"
+                                : "border-line bg-white text-carbon hover:border-cobalt/40 hover:text-cobalt"
+                            }`}
                           >
                             Simulasi Wawancara
                           </button>
@@ -341,14 +345,14 @@ export function UpgradeModal({
                   <button
                     type="button"
                     onClick={pay}
-                    disabled={busy || (choice === "session" && !sessionId)}
+                    disabled={busy || sessionNeedsTarget}
                     className="btn-primary w-full"
                   >
                     {busy ? <Spinner /> : <IconLock className="h-4 w-4" />}
                     Lanjut ke pembayaran QRIS
                   </button>
                   <p className="text-center text-[10.5px] text-zinc-400">
-                    {choice === "session" && !sessionId
+                    {sessionNeedsTarget
                       ? "Pilih dulu mau membuka sesi Cek Esai atau Simulasi Wawancara."
                       : "Pembayaran aman lewat QRIS. Akses menempel ke akunmu, bukan perangkat."}
                   </p>

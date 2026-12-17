@@ -105,7 +105,7 @@ export function EngineBadge({
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-2.5 py-1 text-[11px] font-semibold text-emerald-deep ring-1 ring-inset ring-emerald/15">
         <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" />
-        Dinilai AI
+        Penilaian AI terstandar
       </span>
     );
   }

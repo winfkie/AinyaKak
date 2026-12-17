@@ -232,6 +232,15 @@ function applyEntitlements(db: Db, order: Order): void {
       }
     }
   }
+
+  // Unlock Sesi Ini dibeli tanpa sesi aktif: simpan sebagai 1 kredit sesi.
+  if (order.product === "session" && !order.sessionId && order.userId) {
+    const quota = ensureQuota(db, order.userId, order.userEmail ?? "");
+    if (kind === "interview") quota.interviewCredits += 1;
+    else quota.essayCredits += 1;
+    quota.updatedAt = new Date().toISOString();
+    db.quotas[quota.userId] = quota;
+  }
 }
 
 export function markOrderPaid(id: string, source: string): Order | undefined {

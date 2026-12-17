@@ -1,9 +1,11 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getJson, postJson } from "@/lib/client";
 import {
   ACCOUNT_EVENT,
+  UPGRADE_EVENT,
   notifyAccountChanged,
   rupiah,
   shortDate,
@@ -75,6 +77,7 @@ export function InterviewSim() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [quota, setQuota] = useState<AccountResponse["quota"] | null>(null);
   const [ready, setReady] = useState(false);
+  const searchParams = useSearchParams();
   const pendingRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -137,8 +140,7 @@ export function InterviewSim() {
   }, [loadSession, refreshAccount]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const upgrade = params.get("upgrade");
+    const upgrade = searchParams.get("upgrade");
     if (upgrade === "interview" || upgrade === "sprint" || upgrade === "session") {
       setPreferSprint(upgrade === "sprint");
       setIntent(upgrade === "session" ? "session" : upgrade === "sprint" ? "sprint" : undefined);
@@ -147,6 +149,18 @@ export function InterviewSim() {
       url.searchParams.delete("upgrade");
       window.history.replaceState({}, "", url.toString());
     }
+  }, [searchParams]);
+
+  // Tombol "+ Isi Kuota / Upgrade" di navbar: buka modal tanpa reload saat sudah di /wawancara.
+  useEffect(() => {
+    function onUpgrade(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      setPreferSprint(detail !== "session");
+      setIntent(detail === "session" ? "session" : "sprint");
+      setPayOpen(true);
+    }
+    window.addEventListener(UPGRADE_EVENT, onUpgrade);
+    return () => window.removeEventListener(UPGRADE_EVENT, onUpgrade);
   }, []);
 
   useEffect(() => {

@@ -100,6 +100,16 @@ async function applyEntitlements(order: Order): Promise<void> {
         .is("user_id", null);
     }
   }
+
+  // Unlock Sesi Ini dibeli tanpa sesi aktif: simpan sebagai 1 kredit sesi.
+  if (order.product === "session" && !order.sessionId && order.userId) {
+    const quota = await getQuota(order.userId, order.userEmail ?? "");
+    await saveQuota({
+      ...quota,
+      essayCredits: quota.essayCredits + (kind === "interview" ? 0 : 1),
+      interviewCredits: quota.interviewCredits + (kind === "interview" ? 1 : 0),
+    });
+  }
 }
 
 /* --------------------------------- kuota -------------------------------- */

@@ -2,18 +2,12 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { PackageGrid } from "@/components/PackageGrid";
 import { SiteFooter } from "@/components/SiteFooter";
-import { IconArrowRight, IconCheck, IconFileText, IconLock, IconMessages } from "@/components/icons";
-import { Meter, ScoreRing } from "@/components/ui";
+import { ReportPreview } from "@/components/ReportPreview";
+import { Faq } from "@/components/Faq";
+import { IconArrowRight, IconCheck, IconFileText, IconMessages } from "@/components/icons";
 
 // Status login & kuota dibaca dari cookie: jangan diprasimpan sebagai HTML statis.
 export const dynamic = "force-dynamic";
-
-const BARS = [
-  { label: "Struktur & alur", score: 84 },
-  { label: "Kedalaman argumen", score: 78 },
-  { label: "Relevansi beasiswa", score: 88 },
-  { label: "Gaya & kejelasan", score: 81 },
-];
 
 export default function HomePage() {
   return (
@@ -43,7 +37,7 @@ export default function HomePage() {
                 </Link>
               </div>
               <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-zinc-500">
-                {["Gratis dicoba", "Dinilai AI", "Riwayat tersimpan"].map((item) => (
+                {["Gratis dicoba", "Penilaian AI terstandar", "Riwayat tersimpan"].map((item) => (
                   <span key={item} className="inline-flex items-center gap-1.5">
                     <IconCheck className="h-3.5 w-3.5 text-emerald" />
                     {item}
@@ -53,46 +47,7 @@ export default function HomePage() {
             </div>
 
             <div className="relative">
-              <div className="card relative overflow-hidden p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="eyebrow">Laporan penilaian</p>
-                    <p className="mt-1 font-serif text-[17px] font-semibold text-carbon">Motivation Letter · LPDP</p>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">Seleksi 2026</p>
-                  </div>
-                  <ScoreRing score={82} size={104} />
-                </div>
-
-                <div className="mt-4 space-y-2.5">
-                  {BARS.map((bar) => (
-                    <div key={bar.label}>
-                      <div className="flex items-center justify-between text-[11.5px]">
-                        <span className="font-medium text-zinc-600">{bar.label}</span>
-                        <span className="tnum font-semibold text-carbon">{bar.score}</span>
-                      </div>
-                      <div className="mt-1">
-                        <Meter value={bar.score} tone={bar.score >= 80 ? "emerald" : "navy"} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-4 rounded-xl border border-line bg-canvas p-3">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
-                    Catatan paragraf 3
-                  </p>
-                  <p className="mt-1 text-[12px] leading-relaxed text-zinc-600">
-                    Klaim dampak belum didukung angka. Tambahkan capaian terukur agar argumen lebih kuat.
-                  </p>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-white px-3 py-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-zinc-500">
-                    <IconLock className="h-3.5 w-3.5 text-cobalt" /> Draf rewrite
-                  </span>
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-cobalt">Terkunci</span>
-                </div>
-              </div>
+              <ReportPreview />
             </div>
           </div>
         </section>
@@ -149,6 +104,8 @@ export default function HomePage() {
             <PackageGrid />
           </div>
         </section>
+
+        <Faq />
       </main>
 
       <SiteFooter />

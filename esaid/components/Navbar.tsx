@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACCOUNT_EVENT, type AccountResponse, rupiah } from "@/lib/account";
+import { ACCOUNT_EVENT, openUpgrade, type AccountResponse, rupiah } from "@/lib/account";
 import { IconChevronDown, IconMenu, IconX } from "./icons";
 import { Wordmark } from "./Wordmark";
 import { LogoutButton } from "./LogoutButton";
@@ -141,6 +141,10 @@ export function Navbar({ initialAccount = null }: { initialAccount?: AccountResp
                   <div className="space-y-1 border-t border-line px-2 py-2">
                     <Link
                       href="/esai?upgrade=sprint"
+                      onClick={() => {
+                        openUpgrade("sprint");
+                        setOpen(false);
+                      }}
                       className="block rounded-lg bg-cobalt-soft px-2.5 py-2 text-[12px] font-semibold text-cobalt transition hover:bg-teal-100"
                     >
                       + Isi Kuota / Upgrade
