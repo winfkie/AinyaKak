@@ -77,17 +77,15 @@ export default function HomePage() {
             </div>
 
             <h1 className="mt-5 font-display text-[2.5rem] font-extrabold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-[3.5rem]">
-              No more overthinking
+              Studio latihan pitching
               <br />
               <span className="font-editorial text-[2.85rem] text-sky-dark sm:text-[3.4rem] lg:text-[3.9rem]">
-                sebelum naik panggung.
+                dan simulasi sidang AI.
               </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate sm:text-lg">
-              Spill ide kamu di sini! Pethron kasih feedback real-time biar pitch kamu makin
-              on-point, ngitung filler words, dan ngetes kamu pakai pertanyaan juri yang tajam
-              tapi tetap supportive.
+              Siapkan presentasi yang tajam dan meyakinkan. Latihan mandiri dengan feedback AI yang objektif, audit transkrip real-time, dan simulasi tanya jawab juri yang bikin kamu pede.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -314,6 +312,28 @@ export default function HomePage() {
               Intip riwayat skor
             </Link>
           </div>
+        </div>
+      </section>
+      {/* INSTAGRAM SHOWCASE */}
+      <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-24 border-t border-line">
+        <div className="flex flex-col items-center text-center">
+          <p className="font-metric text-xs font-bold uppercase tracking-widest text-sky-dark">
+            Konten Edukasi Pitching
+          </p>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            Tips & Trik di <span className="font-editorial font-normal text-sky-dark">@pethron.pitch</span>
+          </h2>
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-slate">
+            Cek konten rutin kami buat mempertajam skill presentasi, storytelling, dan kesiapan mental menghadapi sidang atau juri.
+          </p>
+          <a
+            href="https://instagram.com/pethron.pitch"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-ink px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:scale-[1.02] hover:bg-ink-hover"
+          >
+            Lihat konten di Instagram
+          </a>
         </div>
       </section>
     </div>

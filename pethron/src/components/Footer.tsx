@@ -1,5 +1,5 @@
 ﻿import Link from "next/link";
-import { Mail, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 
 export default function Footer() {
@@ -34,8 +34,18 @@ export default function Footer() {
               <li><Link href="/trust#faq" className="hover:text-sky-dark">FAQ &amp; Panduan</Link></li>
               <li><Link href="/trust#contact" className="hover:text-sky-dark">Hubungi Kami</Link></li>
               <li>
-                <a href="mailto:gyeoulino@gmail.com" className="inline-flex items-center gap-1.5 text-sky-dark hover:underline">
-                  <Mail className="h-3.5 w-3.5" /> gyeoulino@gmail.com
+                <a
+                  href="https://instagram.com/pethron.pitch"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sky-dark hover:underline"
+                >
+                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                  </svg>
+                  @pethron.pitch
                 </a>
               </li>
             </ul>

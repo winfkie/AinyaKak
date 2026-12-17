@@ -43,6 +43,20 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
     onSuccess();
   };
 
+  const handleResetPassword = async () => {
+    if (!email.trim()) {
+      setError("Isi email kamu dulu buat reset.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth/callback?next=/update-password`,
+    });
+    setBusy(false);
+    if (error) setError(error.message);
+    else setInfo("Cek email kamu buat instruksi reset password.");
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -231,6 +245,15 @@ export default function AuthModal({ mode, onClose, onSuccess }: AuthModalProps) 
                 autoComplete={tab === "login" ? "current-password" : "new-password"}
                 className="w-full rounded-xl border border-line bg-ivory px-4 py-2.5 text-sm text-ink outline-none transition focus:border-forest focus:bg-surface"
               />
+              {tab === "login" ? (
+                <button
+                  type="button"
+                  onClick={handleResetPassword}
+                  className="mt-2 text-xs font-medium text-forest hover:underline"
+                >
+                  Lupa password?
+                </button>
+              ) : null}
             </div>
 
             {error ? (

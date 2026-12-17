@@ -4,7 +4,7 @@ import PricingClient from "@/components/pricing/PricingClient";
 export const metadata: Metadata = {
   title: "Harga & Paket",
   description:
-    "Free, Pro Solo Rp29.000/bulan, dan Team Pack Rp69.000/bulan. Bayar pakai QRIS dinamis, paket aktif otomatis setelah pembayaran terverifikasi.",
+    "Free, Solo Pass Rp29.000/bulan, dan Squad Rp69.000/bulan. Bayar pakai QRIS dinamis, paket aktif otomatis setelah pembayaran terverifikasi.",
 };
 
 export default function PricingPage() {

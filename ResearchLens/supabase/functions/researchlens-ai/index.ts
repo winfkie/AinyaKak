@@ -16,9 +16,9 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  const openAiKey = Deno.env.get('OPENAI_API_KEY')
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !openAiKey) {
-    return respond({ error: 'Konfigurasi server AI belum lengkap (OPENAI_API_KEY).' }, 500)
+  const geminiKey = Deno.env.get('GEMINI_API_KEY')
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !geminiKey) {
+    return respond({ error: 'Konfigurasi server AI belum lengkap (GEMINI_API_KEY).' }, 500)
   }
 
   const client = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authorization } } })
@@ -55,19 +55,18 @@ Deno.serve(async (req: Request) => {
     }
     quotaReserved = true
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite'
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${openAiKey}`, 'Content-Type': 'application/json' },
+      headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o-mini',
-        temperature: 0.3,
-        messages: [
-          {
-            role: 'system',
-            content: 'Anda adalah ResearchLens, asisten riset akademik yang cermat. Jawab sepenuhnya dalam bahasa Indonesia, kecuali istilah akademik, kutipan, judul karya, DOI, dan nama jurnal yang perlu dipertahankan. Gunakan hanya informasi yang diberikan pengguna. Jangan pernah mengarang artikel, sitasi, DOI, temuan penelitian, atau bukti. Tandai saran dan ketidakpastian dengan jelas. Susun jawaban secara terstruktur.',
-          },
-          { role: 'user', content: body.prompt.slice(0, 45000) },
-        ],
+        systemInstruction: {
+          parts: [{
+            text: 'Anda adalah ResearchLens, asisten riset akademik yang cermat. Jawab sepenuhnya dalam bahasa Indonesia, kecuali istilah akademik, kutipan, judul karya, DOI, dan nama jurnal yang perlu dipertahankan. Gunakan hanya informasi yang diberikan pengguna. Jangan pernah mengarang artikel, sitasi, DOI, temuan penelitian, atau bukti. Tandai saran dan ketidakpastian dengan jelas. Susun jawaban secara terstruktur.',
+          }],
+        },
+        contents: [{ role: 'user', parts: [{ text: body.prompt.slice(0, 45000) }] }],
+        generationConfig: { temperature: 0.3 },
       }),
     })
     const result = await response.json()
@@ -75,7 +74,9 @@ Deno.serve(async (req: Request) => {
       await refundQuota()
       return respond({ error: result.error?.message ?? 'Penyedia AI gagal memproses permintaan.' }, response.status)
     }
-    const content = result.choices?.[0]?.message?.content
+    const content = result.candidates?.[0]?.content?.parts
+      ?.map((part: { text?: unknown }) => typeof part.text === 'string' ? part.text : '')
+      .join('')
     if (typeof content !== 'string' || !content.trim()) {
       await refundQuota()
       return respond({ error: 'Penyedia AI mengembalikan jawaban kosong.' }, 502)

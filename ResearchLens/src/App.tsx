@@ -2,27 +2,28 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, BookOpen, Check, CircleHelp,
   Compass, FilePlus2, FileText, FlaskConical, FolderKanban, Globe2, LayoutDashboard,
-  Library, LoaderCircle, LogOut, Menu, MessageSquareText, Microscope, MoreHorizontal,
+  Library, LoaderCircle, LogOut, Menu, Microscope, MoreHorizontal,
   Pencil, Plus, Quote, Search, Settings, ShieldCheck, Sparkles, Table2, Target, Upload, Users, X,
   type LucideIcon,
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
-import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { hasPasswordRecoveryEvent, isSupabaseConfigured, missingSupabaseEnvironmentVariables, supabase } from './lib/supabase'
 
-type Page = 'overview' | 'projects' | 'discovery' | 'library' | 'analyzer' | 'gaps' | 'matrix' | 'assistant' | 'questionnaire' | 'citations' | 'reports' | 'admin' | 'settings'
+type Page = 'overview' | 'projects' | 'discovery' | 'library' | 'analyzer' | 'gaps' | 'matrix' | 'questionnaire' | 'citations' | 'reports' | 'admin' | 'settings'
 type Project = { id: string; title: string; description: string; topic: string; status: string; created_at: string }
 type Paper = { id: string; project_id: string | null; title: string; authors: string[]; year: number | null; journal: string; doi: string | null; abstract: string; url: string | null; storage_path: string | null; extracted_text: string }
 type ResearchOutput = { id: string; project_id: string | null; kind: string; title: string; input: Record<string, unknown>; output: Record<string, unknown>; created_at: string }
 type Citation = { id: string; paper_id: string | null; style: string; citation_text: string; created_at: string }
 type Profile = { id: string; full_name: string; plan: 'free' | 'pro' | 'team'; role: string }
 type DiscoveryPaper = Omit<Paper, 'id' | 'project_id' | 'storage_path' | 'extracted_text'> & { source: string }
+type RecoveryStatus = 'idle' | 'checking' | 'valid' | 'invalid' | 'unavailable'
 
 const navigation: { label: string; items: { id: Page; label: string; icon: LucideIcon }[] }[] = [
   { label: 'RUANG KERJA', items: [{ id: 'overview', label: 'Ringkasan', icon: LayoutDashboard }, { id: 'projects', label: 'Proyek saya', icon: FolderKanban }] },
   { label: 'ALAT RISET', items: [
     { id: 'discovery', label: 'Penelusuran literatur', icon: Compass }, { id: 'library', label: 'Pustaka literatur', icon: Library },
     { id: 'analyzer', label: 'Penganalisis artikel', icon: Microscope }, { id: 'gaps', label: 'Pencari kesenjangan riset', icon: Target },
-    { id: 'matrix', label: 'Matriks riset', icon: Table2 }, { id: 'assistant', label: 'Asisten AI', icon: MessageSquareText },
+    { id: 'matrix', label: 'Matriks riset', icon: Table2 },
     { id: 'questionnaire', label: 'Pembuat kuesioner', icon: FlaskConical }, { id: 'citations', label: 'Pengelola sitasi', icon: Quote },
     { id: 'reports', label: 'Pembuat laporan', icon: FileText },
   ] },
@@ -31,7 +32,7 @@ const navigation: { label: string; items: { id: Page; label: string; icon: Lucid
 const pageTitles: Record<Page, string> = {
   overview: 'Riset dalam fokus', projects: 'Proyek riset', discovery: 'Penelusuran literatur',
   library: 'Pustaka literatur', analyzer: 'Penganalisis artikel AI', gaps: 'Pencari kesenjangan riset',
-  matrix: 'Matriks riset', assistant: 'Asisten riset AI', questionnaire: 'Pembuat kuesioner',
+  matrix: 'Matriks riset', questionnaire: 'Pembuat kuesioner',
   citations: 'Pengelola sitasi', reports: 'Pembuat laporan', admin: 'Dasbor admin', settings: 'Pengaturan akun',
 }
 
@@ -55,7 +56,7 @@ function planLabel(plan: Profile['plan'] | undefined) {
 function researchKindLabel(kind: string) {
   const labels: Record<string, string> = {
     analysis: 'Analisis artikel', gap: 'Kesenjangan riset', matrix: 'Matriks riset',
-    assistant: 'Asisten AI', questionnaire: 'Kuesioner',
+    questionnaire: 'Kuesioner',
   }
   return labels[kind] ?? kind
 }
@@ -100,6 +101,7 @@ function Field({ label, value, onChange, placeholder, multiline = false, type = 
 }
 
 function App() {
+  const isRecoveryRoute = window.location.pathname.replace(/\/+$/, '') === '/reset-password'
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [page, setPage] = useState<Page>('overview')
@@ -115,21 +117,119 @@ function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [authMessage, setAuthMessage] = useState('')
-  const [passwordRecovery, setPasswordRecovery] = useState(false)
+  const [recoveryStatus, setRecoveryStatus] = useState<RecoveryStatus>(() =>
+    isRecoveryRoute ? (supabase ? 'checking' : 'unavailable') : 'idle',
+  )
+  const [recoveryMessage, setRecoveryMessage] = useState('')
+  const [recoverySession, setRecoverySession] = useState<Session | null>(null)
   const [mobileMenu, setMobileMenu] = useState(false)
 
   const notifyError = useCallback((message: string) => { setError(message); setNotice('') }, [])
   const notify = useCallback((message: string) => { setNotice(message); setError('') }, [])
 
   useEffect(() => {
-    if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    if (!supabase) {
+      if (isRecoveryRoute) setRecoveryStatus('unavailable')
+      return
+    }
+
+    let active = true
+    let recoveryEventReceived = hasPasswordRecoveryEvent()
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryEventReceived = Boolean(nextSession)
+        if (nextSession) {
+          setRecoveryMessage('')
+          setRecoverySession(nextSession)
+          setRecoveryStatus('checking')
+        } else {
+          setRecoveryMessage('Supabase tidak memberikan sesi pemulihan yang valid.')
+          setRecoveryStatus('invalid')
+        }
+      }
     })
-    return () => subscription.unsubscribe()
+
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return
+      setSession(data.session)
+      if (!isRecoveryRoute) return
+      if (sessionError) {
+        setRecoveryMessage(`Sesi pemulihan tidak dapat diperiksa: ${sessionError.message}`)
+        setRecoveryStatus('invalid')
+        return
+      }
+      if (!data.session) {
+        setRecoveryMessage('Tautan reset tidak menghasilkan sesi. Minta tautan pemulihan baru.')
+        setRecoveryStatus('invalid')
+        return
+      }
+      if (!recoveryEventReceived) {
+        setRecoveryMessage('Tautan ini bukan sesi pemulihan password yang valid. Minta tautan baru.')
+        setRecoveryStatus('invalid')
+        return
+      }
+      setRecoverySession(data.session)
+    }).catch((error: unknown) => {
+      if (active && isRecoveryRoute) {
+        setRecoveryMessage(error instanceof Error ? error.message : 'Sesi pemulihan tidak dapat diperiksa.')
+        setRecoveryStatus('invalid')
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
   }, [])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !recoverySession) return
+    let active = true
+    setRecoveryStatus('checking')
+
+    const validateRecoverySession = async () => {
+      const { data: { session: currentSession }, error: sessionError } = await client.auth.getSession()
+      if (sessionError) {
+        if (active) {
+          setRecoveryMessage(`Sesi pemulihan tidak dapat diperiksa: ${sessionError.message}`)
+          setRecoveryStatus('invalid')
+        }
+        return
+      }
+      if (!currentSession || currentSession.user.id !== recoverySession.user.id) {
+        if (active) {
+          setRecoveryMessage('Sesi pemulihan sudah tidak valid. Minta tautan reset password yang baru.')
+          setRecoveryStatus('invalid')
+        }
+        return
+      }
+
+      const { data: { user }, error: userError } = await client.auth.getUser(currentSession.access_token)
+      if (active) {
+        if (userError) {
+          setRecoveryMessage(`Sesi pemulihan tidak dapat diverifikasi: ${userError.message}`)
+          setRecoveryStatus('invalid')
+        } else if (user?.id === recoverySession.user.id) {
+          setRecoveryMessage('')
+          setRecoveryStatus('valid')
+        } else {
+          setRecoveryMessage('Sesi pemulihan tidak cocok dengan akun yang diminta.')
+          setRecoveryStatus('invalid')
+        }
+      }
+    }
+
+    void validateRecoverySession().catch((error: unknown) => {
+      if (active) {
+        setRecoveryMessage(error instanceof Error ? error.message : 'Sesi pemulihan tidak dapat diverifikasi.')
+        setRecoveryStatus('invalid')
+      }
+    })
+
+    return () => { active = false }
+  }, [recoverySession])
 
   useEffect(() => {
     if (!supabase || !session?.user) { setProfile(null); return }
@@ -174,34 +274,75 @@ function App() {
     event.preventDefault()
     if (!supabase) return
     setLoading(true); setAuthMessage('')
-    const result = authMode === 'login'
-      ? await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
-      : await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { data: { full_name: authName } } })
-    setLoading(false)
-    if (result.error) {
-      const message = result.error.message.toLowerCase()
-      if (message === 'invalid login credentials') {
-        setAuthMessage('Email atau kata sandi tidak cocok. Pastikan akun dibuat melalui ResearchLens dan emailnya sudah dikonfirmasi.')
-      } else if (message === 'email not confirmed') {
-        setAuthMessage('Email belum dikonfirmasi. Buka tautan konfirmasi yang dikirim ke email Anda, lalu coba masuk kembali.')
-      } else {
-        setAuthMessage(result.error.message)
+    try {
+      if (authMode === 'login') {
+        const result = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
+        if (result.error) {
+          const message = result.error.message.toLowerCase()
+          if (message.includes('invalid login credentials')) {
+            setAuthMessage('Email atau kata sandi tidak cocok. Pastikan email sudah dikonfirmasi atau gunakan Lupa kata sandi.')
+          } else if (message.includes('email not confirmed')) {
+            setAuthMessage('Email belum dikonfirmasi. Buka tautan konfirmasi yang dikirim ke email Anda, lalu coba masuk kembali.')
+          } else {
+            setAuthMessage(result.error.message)
+          }
+        }
+        return
       }
+
+      const result = await supabase.auth.signUp({
+        email: authEmail.trim(),
+        password: authPassword,
+        options: { data: { full_name: authName } },
+      })
+      if (result.error) {
+        const message = result.error.message.toLowerCase()
+        if (message.includes('already registered') || result.error.code === 'user_already_exists') {
+          setAuthMode('login')
+          setAuthMessage('Email ini sudah terdaftar. Formulir sudah dialihkan ke Masuk—gunakan email dan kata sandi yang sama.')
+        } else {
+          setAuthMessage(result.error.message)
+        }
+      } else if (result.data.user?.identities?.length === 0) {
+        setAuthMode('login')
+        setAuthMessage('Email ini sudah terdaftar. Formulir sudah dialihkan ke Masuk—gunakan email dan kata sandi yang sama.')
+      } else if (!result.data.session) {
+        setAuthMessage('Pendaftaran berhasil. Periksa email untuk konfirmasi, lalu masuk dengan akun Anda.')
+      }
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'Tidak dapat memproses permintaan. Coba lagi.')
+    } finally {
+      setLoading(false)
     }
-    else if (authMode === 'register' && !result.data.session) setAuthMessage('Periksa email Anda untuk mengonfirmasi akun, lalu masuk.')
   }
 
   const sendPasswordReset = async (email: string) => {
     if (!supabase) throw new Error('Hubungkan Supabase untuk memulihkan kata sandi.')
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+    const redirectTo = `${window.location.origin}/reset-password`
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
     if (resetError) throw resetError
   }
 
   const updatePassword = async (password: string) => {
     if (!supabase) throw new Error('Hubungkan Supabase untuk memperbarui kata sandi.')
+    if (recoveryStatus !== 'valid' || !recoverySession) {
+      throw new Error('Tautan pemulihan tidak valid atau sudah kedaluwarsa. Minta tautan baru.')
+    }
+
+    const { data: { session: currentSession }, error: sessionError } = await supabase.auth.getSession()
+    if (sessionError) throw sessionError
+    if (!currentSession || currentSession.user.id !== recoverySession.user.id) {
+      throw new Error('Sesi pemulihan sudah tidak valid. Minta tautan reset password yang baru.')
+    }
+
+    const { data: { user }, error: userError } = await supabase.auth.getUser(currentSession.access_token)
+    if (userError) throw userError
+    if (!user || user.id !== recoverySession.user.id) {
+      throw new Error('Sesi pemulihan tidak dapat diverifikasi. Minta tautan reset password yang baru.')
+    }
+
     const { error: updateError } = await supabase.auth.updateUser({ password })
     if (updateError) throw updateError
-    notify('Kata sandi berhasil diperbarui.')
   }
 
   const saveProject = async (values: { title: string; topic: string; description: string }) => {
@@ -233,7 +374,7 @@ function App() {
   }
 
   const runAi = async (action: string, prompt: string) => {
-    if (!supabase) throw new Error('Hubungkan Supabase untuk menggunakan asisten AI.')
+    if (!supabase) throw new Error('Hubungkan Supabase untuk menggunakan alat riset berbasis AI.')
     const { data, error: functionError } = await supabase.functions.invoke('researchlens-ai', { body: { action, prompt } })
     if (functionError) throw new Error(await edgeFunctionErrorMessage(functionError))
     if (data?.error) throw new Error(data.error)
@@ -243,16 +384,26 @@ function App() {
 
   const signOut = async () => { if (supabase) await supabase.auth.signOut(); setPage('overview') }
 
-  if (passwordRecovery) {
-    return <PasswordRecovery onUpdate={updatePassword} onComplete={() => setPasswordRecovery(false)} onCancel={async () => {
-      if (supabase) await supabase.auth.signOut()
-      setPasswordRecovery(false)
-    }} />
+  const returnToLogin = async () => {
+    if (supabase) {
+      const { data: { session: currentSession }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw sessionError
+      if (currentSession) {
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+        if (signOutError) throw signOutError
+      }
+    }
+    window.location.replace('/?auth=login')
+  }
+
+  if (recoveryStatus !== 'idle') {
+    return <PasswordRecovery status={recoveryStatus} message={recoveryMessage} onUpdate={updatePassword} onComplete={returnToLogin} />
   }
 
   if (!session) {
     return <Landing
       configured={isSupabaseConfigured}
+      missingSupabaseEnvironmentVariables={missingSupabaseEnvironmentVariables}
       mode={authMode}
       setMode={setAuthMode}
       showAuth={(mode) => { setAuthMode(mode); setPage('overview') }}
@@ -278,7 +429,6 @@ function App() {
               <button key={id} onClick={() => { setPage(id); setMobileMenu(false); setError(''); setNotice('') }}
                 title={label} className={`nav-button flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition ${page === id ? 'bg-[#eaf0ed] text-forest' : 'text-[#69786f] hover:bg-[#f7f5f0] hover:text-ink'}`}>
                 <Icon size={17} strokeWidth={1.9} /><span>{label}</span>
-                {id === 'assistant' && <span className="ml-auto rounded-full bg-[#e9e1d4] px-1.5 py-0.5 text-[9px] font-bold text-forest">AI</span>}
               </button>
             ))}</nav>
           </div>
@@ -328,7 +478,6 @@ function App() {
           {page === 'analyzer' && <AnalyzerPage papers={papers} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
           {page === 'gaps' && <InsightPage kind="gap" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
           {page === 'matrix' && <InsightPage kind="matrix" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
-          {page === 'assistant' && <AssistantPage projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
           {page === 'questionnaire' && <QuestionnairePage projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
           {page === 'citations' && <CitationPage papers={papers} citations={citations} onRefresh={reloadData} onError={notifyError} onNotice={notify} />}
           {page === 'reports' && <ReportsPage outputs={outputs} />}
@@ -350,7 +499,7 @@ function pageSubtitle(page: Page) {
     overview: 'Pantau gagasan, artikel, dan kemajuan riset Anda.', projects: 'Hubungkan setiap pertanyaan, sumber, dan langkah berikutnya.',
     discovery: 'Telusuri metadata ilmiah dari Crossref dan OpenAlex.', library: 'Artikel tersimpan Anda siap dibaca dan ditelusuri.',
     analyzer: 'Ubah artikel menjadi ringkasan terstruktur yang berpijak pada bukti.', gaps: 'Bandingkan sumber untuk menemukan pertanyaan yang layak ditelusuri.',
-    matrix: 'Rangkum poin penting literatur dalam satu tampilan.', assistant: 'Pertimbangkan pertanyaan riset bersama asisten akademik.',
+    matrix: 'Rangkum poin penting literatur dalam satu tampilan.',
     questionnaire: 'Susun draf konstruk, indikator, dan pertanyaan berdasarkan tujuan riset Anda.', citations: 'Susun sitasi dari metadata sumber Anda.',
     reports: 'Ekspor hasil riset tersimpan sebagai PDF atau DOCX.', admin: 'Tinjau aktivitas ruang kerja dan akses akun.',
     settings: 'Kelola profil dan paket ResearchLens Anda.',
@@ -372,16 +521,22 @@ async function edgeFunctionErrorMessage(error: unknown) {
     if (context instanceof Response) {
       const body = await context.text()
       let detail = ''
+      let errorCode = ''
       try {
         const parsed: unknown = JSON.parse(body)
-        if (typeof parsed === 'object' && parsed !== null && 'error' in parsed && typeof parsed.error === 'string') {
-          detail = parsed.error
+        if (typeof parsed === 'object' && parsed !== null) {
+          if ('error' in parsed && typeof parsed.error === 'string') {
+            detail = parsed.error
+          } else if ('message' in parsed && typeof parsed.message === 'string') {
+            detail = parsed.message
+          }
+          if ('code' in parsed && typeof parsed.code === 'string') errorCode = parsed.code
         }
       } catch {
         detail = body.trim()
       }
-      if (context.status === 404) return 'Fungsi AI belum ditemukan di Supabase. Deploy fungsi researchlens-ai terlebih dahulu.'
-      if (detail === 'Konfigurasi server AI belum lengkap (OPENAI_API_KEY).') return 'Secret OPENAI_API_KEY belum dikonfigurasi untuk Edge Function di Supabase.'
+      if (context.status === 404 && errorCode === 'NOT_FOUND') return 'Fungsi AI belum ditemukan di Supabase. Deploy fungsi researchlens-ai terlebih dahulu.'
+      if (detail === 'Konfigurasi server AI belum lengkap (GEMINI_API_KEY).') return 'Secret GEMINI_API_KEY belum dikonfigurasi untuk Edge Function di Supabase.'
       if (detail.startsWith('Kuota AI bulanan sudah habis')) return detail
       if (detail) return detail
       return `Layanan AI gagal (HTTP ${context.status}). Periksa deployment dan log Edge Function di Supabase.`
@@ -390,13 +545,13 @@ async function edgeFunctionErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Tidak dapat terhubung ke layanan AI.'
 }
 
-function Landing({ configured, mode, setMode, showAuth, authEmail, setAuthEmail, authPassword, setAuthPassword, authName, setAuthName, sendPasswordReset, signIn, loading, message }: {
-  configured: boolean; mode: 'login' | 'register'; setMode: (mode: 'login' | 'register') => void; showAuth: (mode: 'login' | 'register') => void
+function Landing({ configured, missingSupabaseEnvironmentVariables, mode, setMode, showAuth, authEmail, setAuthEmail, authPassword, setAuthPassword, authName, setAuthName, sendPasswordReset, signIn, loading, message }: {
+  configured: boolean; missingSupabaseEnvironmentVariables: string[]; mode: 'login' | 'register'; setMode: (mode: 'login' | 'register') => void; showAuth: (mode: 'login' | 'register') => void
   authEmail: string; setAuthEmail: (value: string) => void; authPassword: string; setAuthPassword: (value: string) => void
   authName: string; setAuthName: (value: string) => void; sendPasswordReset: (email: string) => Promise<void>
   signIn: (event: FormEvent) => void; loading: boolean; message: string
 }) {
-  const [authOpen, setAuthOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'login')
   const [resetBusy, setResetBusy] = useState(false)
   const [resetMessage, setResetMessage] = useState('')
   const open = (next: 'login' | 'register') => { setMode(next); setAuthOpen(true); showAuth(next) }
@@ -450,7 +605,7 @@ function Landing({ configured, mode, setMode, showAuth, authEmail, setAuthEmail,
           [Microscope, 'Pahami setiap artikel', 'Ekstrak teori, variabel, metode, hasil, dan keterbatasan dari PDF Anda.'],
           [Target, 'Temukan hal yang belum diketahui', 'Bandingkan artikel pilihan dan telusuri kemungkinan kesenjangan riset berdasarkan sumber Anda.'],
           [Table2, 'Buat matriks riset Anda', 'Bandingkan metode, sampel, temuan, dan keterbatasan secara berdampingan.'],
-          [MessageSquareText, 'Berpikir bersama asisten AI', 'Kembangkan pertanyaan, hipotesis, dan metodologi bersama asisten akademik yang cermat.'],
+          [FlaskConical, 'Susun pertanyaan riset', 'Atur tujuan, konstruk, metode, dan indikator dalam satu alur kerja yang terarah.'],
           [FileText, 'Hubungkan seluruh pekerjaan', 'Kelola proyek, sitasi, kuesioner, dan catatan riset yang dapat diekspor di satu tempat.'],
         ].map(([Icon, title, text]) => <Card key={title as string} className="p-5 transition hover:-translate-y-0.5 hover:shadow-lg"><span className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-[#eaf0ed] text-forest"><Icon size={19} /></span><h3 className="font-display text-[15px] font-bold">{title as string}</h3><p className="mt-2 text-[13px] leading-5 text-[#839087]">{text as string}</p></Card>)}</div>
       </div>
@@ -459,31 +614,33 @@ function Landing({ configured, mode, setMode, showAuth, authEmail, setAuthEmail,
     <section id="workflow" className="px-6 py-20 lg:px-10"><div className="mx-auto grid max-w-[1160px] items-center gap-10 md:grid-cols-2"><div><p className="mb-3 text-xs font-bold tracking-[.16em] text-sage">ALUR YANG LEBIH JELAS</p><h2 className="font-display text-3xl font-bold tracking-tight sm:text-[38px]">Wawasan berikutnya<br />lebih dekat dari yang Anda kira.</h2><p className="mt-4 max-w-md text-sm leading-6 text-[#829087]">Mulai dari sebuah topik, kumpulkan sumber tepercaya, lalu gunakan perangkat yang tepat untuk menata bacaan dan mengembangkan arah riset Anda.</p><div className="mt-7 space-y-4">{['Buat proyek berdasarkan pertanyaan riset Anda', 'Temukan dan kelola sumber ilmiah tepercaya', 'Analisis, bandingkan, dan ekspor hasil riset'].map((item, index) => <div key={item} className="flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-mint text-xs font-bold text-forest">{index + 1}</span><span className="text-sm font-medium text-[#627168]">{item}</span></div>)}</div></div><Card className="bg-[#eaf0ed] p-6 sm:p-8"><div className="mb-5 flex items-center justify-between"><span className="text-xs font-bold tracking-wider text-forest">RUANG KERJA YANG TUMBUH BERSAMA ANDA</span><Sparkles size={17} className="text-sage" /></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">01</div><div className="mt-1 text-xs text-[#829087]">Proyek terarah</div></div><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">02</div><div className="mt-1 text-xs text-[#829087]">Sumber tepercaya</div></div><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">03</div><div className="mt-1 text-xs text-[#829087]">Wawasan yang saling terhubung</div></div><div className="rounded-xl bg-forest p-4 text-white"><div className="text-2xl font-bold">→</div><div className="mt-1 text-xs text-white/75">Pertanyaan Anda berikutnya</div></div></div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e2ebe2] bg-white px-4 py-3 text-xs text-[#718078]"><Check size={15} className="text-forest" /> Pastikan setiap gagasan tetap berpijak pada bukti.</div></Card></div></section>
 
     <section id="pricing" className="bg-white px-6 py-20 lg:px-10"><div className="mx-auto max-w-[1120px]"><div className="mb-10 text-center"><p className="mb-3 text-xs font-bold tracking-[.16em] text-sage">PAKET SEDERHANA</p><h2 className="font-display text-3xl font-bold">Ruang untuk mengembangkan riset Anda.</h2><p className="mt-3 text-sm text-[#829087]">Pilih ruang kerja yang sesuai dengan cara Anda bekerja.</p></div><div className="grid gap-4 md:grid-cols-3">{[
-      { name: 'Gratis', label: 'Gratis', price: 'Rp0', desc: 'Tempat yang tepat untuk memulai.', features: ['2 proyek riset aktif', 'Simpan hingga 25 artikel', 'Penelusuran Crossref & OpenAlex', '5 permintaan riset AI / bulan'] },
-      { name: 'Pro', label: 'Pro', price: 'Rp25.000', desc: 'Untuk riset mandiri yang terarah.', features: ['Proyek riset tanpa batas', 'Pustaka artikel tanpa batas', '200 permintaan riset AI / bulan', 'Ekspor PDF & DOCX'] },
-      { name: 'Tim', label: 'Tim', price: 'Rp70.000', desc: 'Ruang lebih luas untuk riset aktif.', features: ['Semua fitur Pro', '1.000 permintaan AI / bulan', 'Akses akun dikelola admin', 'Dasbor penggunaan ruang kerja'] },
+      { name: 'Gratis', label: 'Gratis', price: 'Rp0', desc: 'Tempat yang tepat untuk memulai.', features: ['2 proyek riset aktif', 'Simpan hingga 25 artikel', 'Penelusuran Crossref & OpenAlex', 'Alat analisis riset'] },
+      { name: 'Pro', label: 'Pro', price: 'Rp25.000', desc: 'Untuk riset mandiri yang terarah.', features: ['Proyek riset tanpa batas', 'Pustaka artikel tanpa batas', 'Alat analisis riset lebih lengkap', 'Ekspor PDF & DOCX'] },
+      { name: 'Tim', label: 'Tim', price: 'Rp70.000', desc: 'Ruang lebih luas untuk riset aktif.', features: ['Semua fitur Pro', 'Akses akun dikelola admin', 'Dasbor penggunaan ruang kerja', 'Kolaborasi ruang kerja'] },
     ].map((plan, index) => <Card key={plan.name} className={`p-6 ${index === 1 ? 'border-forest ring-1 ring-forest' : ''}`}><div className="flex items-center justify-between"><h3 className="font-display text-lg font-bold">{plan.label}</h3>{index === 1 && <span className="rounded-full bg-mint px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-forest">POPULER</span>}</div><p className="mt-2 text-xs text-[#829087]">{plan.desc}</p><div className="mt-5 font-display text-3xl font-extrabold">{plan.price}<span className="font-sans text-sm font-medium text-[#8b978f]">{index ? ' / bulan' : ' / selamanya'}</span></div><ul className="my-6 space-y-3">{plan.features.map((feature) => <li key={feature} className="flex items-center gap-2 text-xs text-[#66766c]"><Check size={14} className="text-forest" />{feature}</li>)}</ul><Button variant={index === 1 ? 'primary' : 'secondary'} className="w-full" onClick={() => open('register')}>{index === 2 ? 'Hubungi kami' : 'Mulai sekarang'} <ArrowRight size={14} /></Button></Card>)}</div><p className="mt-5 text-center text-xs text-[#97a198]">Paket ditampilkan sebagai pratinjau produk. Penagihan belum terhubung.</p></div></section>
 
     <footer className="flex flex-wrap items-center justify-between gap-3 px-6 py-7 text-xs text-[#849087] lg:px-10"><span>© 2025 ResearchLens. Untuk riset yang bermakna.</span><span>Perangkat yang cermat. Bukti Anda. Gagasan Anda.</span></footer>
 
     {authOpen && <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#20342a]/35 p-4 backdrop-blur-sm" onClick={() => setAuthOpen(false)}><div className="w-full max-w-[430px] rounded-3xl bg-white p-7 shadow-2xl" onClick={(event) => event.stopPropagation()}>
       <div className="mb-6 flex items-start justify-between"><div><div className="font-display text-xl font-bold">{mode === 'login' ? 'Selamat datang kembali' : 'Mulai riset Anda'}</div><p className="mt-1 text-sm text-[#89958d]">{mode === 'login' ? 'Masuk ke ruang kerja riset Anda.' : 'Buat akun ResearchLens Anda.'}</p></div><button onClick={() => setAuthOpen(false)} className="rounded-lg p-2 text-[#87938a] hover:bg-paper"><X size={18} /></button></div>
-      {!configured ? <div className="rounded-xl border border-[#f0dfb9] bg-[#fff9eb] p-4 text-sm leading-6 text-[#856d35]">Hubungkan Supabase terlebih dahulu: salin <code>.env.example</code> ke <code>.env</code>, masukkan URL proyek dan anon key, lalu jalankan migrasi SQL.</div> : <form onSubmit={signIn} className="space-y-4">
+      <div role="tablist" aria-label="Pilih masuk atau daftar" className="mb-5 grid grid-cols-2 rounded-xl bg-[#f3f4f0] p-1">
+        {(['login', 'register'] as const).map((nextMode) => <button key={nextMode} type="button" role="tab" aria-selected={mode === nextMode} onClick={() => open(nextMode)} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === nextMode ? 'bg-white text-forest shadow-sm' : 'text-[#718078] hover:text-ink'}`}>{nextMode === 'login' ? 'Masuk' : 'Daftar'}</button>)}
+      </div>
+      {!configured ? <div className="rounded-xl border border-[#f0dfb9] bg-[#fff9eb] p-4 text-sm leading-6 text-[#856d35]">Konfigurasi Supabase belum tersedia. Variabel yang belum terbaca: <code>{missingSupabaseEnvironmentVariables.join(', ')}</code>. Di Vercel, tambahkan variabel tersebut di <strong>Project Settings → Environment Variables</strong> untuk Production (dan Preview jika digunakan), lalu redeploy. Untuk lokal, isi <code>.env</code> dari <code>.env.example</code>. Gunakan hanya publishable/anon key, bukan <code>service_role</code>.</div> : <form onSubmit={signIn} className="space-y-4">
         {mode === 'register' && <Field label="Nama lengkap" value={authName} onChange={setAuthName} placeholder="Nama Anda" />}
         <Field label="Alamat email" value={authEmail} onChange={setAuthEmail} placeholder="nama@universitas.ac.id" type="email" />
         <Field label="Kata sandi" value={authPassword} onChange={setAuthPassword} placeholder="Minimal 8 karakter" type="password" />
         {mode === 'login' && <div className="-mt-2 text-right"><button type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy} className="text-xs font-semibold text-forest hover:underline disabled:opacity-50">{resetBusy ? 'Mengirim tautan…' : 'Lupa kata sandi?'}</button></div>}
         {resetMessage && <p role="status" className="text-sm text-[#53645a]">{resetMessage}</p>}
-        {message && <p className="text-sm text-[#a54c3d]">{message}</p>}
+        {message && <p role="status" className="text-sm text-[#a54c3d]">{message}</p>}
         <Button type="submit" disabled={loading} className="w-full">{loading ? <LoaderCircle size={16} className="animate-spin" /> : mode === 'login' ? 'Masuk' : 'Buat akun'}</Button>
       </form>}
-      <p className="mt-5 text-center text-sm text-[#849087]">{mode === 'login' ? 'Baru di ResearchLens?' : 'Sudah punya akun?'} <button onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="font-bold text-forest hover:underline">{mode === 'login' ? 'Buat akun' : 'Masuk'}</button></p>
     </div></div>}
   </div>
 }
 
-function PasswordRecovery({ onUpdate, onComplete, onCancel }: {
-  onUpdate: (password: string) => Promise<void>; onComplete: () => void; onCancel: () => Promise<void>
+function PasswordRecovery({ status, message: recoveryMessage, onUpdate, onComplete }: {
+  status: Exclude<RecoveryStatus, 'idle'>; message: string; onUpdate: (password: string) => Promise<void>; onComplete: () => Promise<void>
 }) {
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -491,6 +648,14 @@ function PasswordRecovery({ onUpdate, onComplete, onCancel }: {
   const [saved, setSaved] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
+  const continueToLogin = async () => {
+    try {
+      await onComplete()
+    } catch (error) {
+      setIsError(true)
+      setMessage(error instanceof Error ? error.message : 'Tidak dapat kembali ke halaman masuk.')
+    }
+  }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (password.length < 8) { setIsError(true); setMessage('Kata sandi harus memiliki minimal 8 karakter.'); return }
@@ -500,7 +665,8 @@ function PasswordRecovery({ onUpdate, onComplete, onCancel }: {
       await onUpdate(password)
       setIsError(false)
       setSaved(true)
-      setMessage('Kata sandi berhasil diperbarui.')
+      setMessage('Kata sandi berhasil diperbarui. Mengarahkan ke halaman masuk…')
+      await continueToLogin()
     } catch (error) {
       setIsError(true)
       setMessage(error instanceof Error ? error.message : 'Kata sandi tidak dapat diperbarui.')
@@ -509,13 +675,19 @@ function PasswordRecovery({ onUpdate, onComplete, onCancel }: {
   return <main className="flex min-h-screen items-center justify-center bg-paper p-4">
     <Card className="w-full max-w-[430px] p-7">
       <div className="mb-6 flex items-center gap-3"><BrandMark /><div><h1 className="font-display text-xl font-bold">Buat kata sandi baru</h1><p className="mt-1 text-sm text-[#89958d]">Gunakan minimal 8 karakter.</p></div></div>
-      {saved ? <div className="space-y-4"><p role="status" className="text-sm text-forest">{message}</p><Button onClick={onComplete} className="w-full">Masuk ke ruang kerja</Button></div> : <form onSubmit={submit} className="space-y-4">
+      {status === 'checking' && <p role="status" className="text-sm text-[#53645a]">Memvalidasi tautan dan sesi pemulihan…</p>}
+      {status === 'unavailable' && <p role="alert" className="text-sm text-[#a54c3d]">Supabase belum dikonfigurasi. Hubungkan Supabase sebelum menggunakan tautan reset password.</p>}
+      {status === 'invalid' && <p role="alert" className="text-sm text-[#a54c3d]">{recoveryMessage || 'Tautan reset password tidak valid atau sudah kedaluwarsa. Kembali ke halaman masuk dan minta tautan baru.'}</p>}
+      {status === 'valid' && (saved
+        ? <div className="space-y-4"><p role={isError ? 'alert' : 'status'} className={`text-sm ${isError ? 'text-[#a54c3d]' : 'text-forest'}`}>{message}</p><Button onClick={() => void continueToLogin()} className="w-full">Kembali ke halaman masuk</Button></div>
+        : <form onSubmit={submit} className="space-y-4">
         <Field label="Kata sandi baru" value={password} onChange={setPassword} placeholder="Minimal 8 karakter" type="password" />
         <Field label="Ulangi kata sandi" value={confirmation} onChange={setConfirmation} placeholder="Ketik ulang kata sandi" type="password" />
         {message && <p role={isError ? 'alert' : 'status'} className={`text-sm ${isError ? 'text-[#a54c3d]' : 'text-forest'}`}>{message}</p>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Menyimpan…' : 'Simpan kata sandi baru'}</Button>
-      </form>}
-      {!saved && <button onClick={() => void onCancel()} className="mt-5 w-full text-center text-sm font-semibold text-[#718078] hover:text-forest">Kembali ke masuk</button>}
+      </form>)}
+      {status !== 'valid' && <button onClick={() => void continueToLogin()} className="mt-5 w-full text-center text-sm font-semibold text-[#718078] hover:text-forest">Kembali ke halaman masuk</button>}
+      {status === 'valid' && !saved && <button onClick={() => void continueToLogin()} className="mt-5 w-full text-center text-sm font-semibold text-[#718078] hover:text-forest">Batalkan reset password</button>}
     </Card>
   </main>
 }
@@ -530,7 +702,7 @@ function Dashboard({ projects, papers, outputs, citations, setPage, profile }: {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.map(({ label, value, icon: Icon, note }) => <Card key={label} className="p-4"><div className="flex items-center justify-between"><span className="text-xs font-medium text-[#819087]">{label}</span><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0f1ed] text-forest"><Icon size={16} /></span></div><div className="mt-3 font-display text-2xl font-bold">{value}</div><div className="mt-1 text-[11px] text-[#9aa49c]">{note}</div></Card>)}</div>
     <div className="grid gap-5 lg:grid-cols-[1.35fr_.8fr]">
       <Card className="p-5"><div className="mb-4 flex items-center justify-between"><div><h3 className="font-display text-[15px] font-bold">Aktivitas terbaru</h3><p className="mt-1 text-xs text-[#92a097]">Aktivitas riset terbaru Anda</p></div><button onClick={() => setPage('reports')} className="text-xs font-semibold text-forest">Lihat semua</button></div>
-        {recent.length ? <div className="divide-y divide-[#ebece8]">{recent.map((item) => <div key={`${item.category}-${item.id}`} className="flex items-center gap-3 py-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0f1ed] text-forest">{item.category === 'artikel' ? <BookOpen size={16} /> : <Sparkles size={16} />}</span><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{item.title || 'Hasil riset'}</div><div className="mt-1 text-[11px] capitalize text-[#98a39b]">{item.category === 'artikel' ? 'Artikel' : researchKindLabel(item.category)}{item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString()}` : ''}</div></div><ArrowUpRight size={15} className="text-[#aab3ac]" /></div>)}</div> : <EmptyState icon={FilePlus2} title="Riset Anda dimulai di sini" text="Buat proyek, simpan literatur, atau ajukan pertanyaan kepada asisten." />}
+        {recent.length ? <div className="divide-y divide-[#ebece8]">{recent.map((item) => <div key={`${item.category}-${item.id}`} className="flex items-center gap-3 py-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0f1ed] text-forest">{item.category === 'artikel' ? <BookOpen size={16} /> : <Sparkles size={16} />}</span><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{item.title || 'Hasil riset'}</div><div className="mt-1 text-[11px] capitalize text-[#98a39b]">{item.category === 'artikel' ? 'Artikel' : researchKindLabel(item.category)}{item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString()}` : ''}</div></div><ArrowUpRight size={15} className="text-[#aab3ac]" /></div>)}</div> : <EmptyState icon={FilePlus2} title="Riset Anda dimulai di sini" text="Buat proyek atau simpan literatur untuk memulai riset." />}
       </Card>
       <Card className="p-5"><div className="mb-4"><h3 className="font-display text-[15px] font-bold">Aksi cepat</h3><p className="mt-1 text-xs text-[#92a097]">Langkah berikutnya</p></div><div className="space-y-2">{[
         ['Mulai proyek', 'Atur pertanyaan riset baru', FolderKanban, 'projects'],
@@ -782,25 +954,6 @@ function InsightPage({ kind, papers, projects, onRun, onSave, onError }: {
   return <div className="grid items-start gap-5 lg:grid-cols-[.8fr_1.2fr]"><Card className="p-5"><div className="mb-4"><h2 className="font-display text-sm font-bold">{kind === 'gap' ? 'Pilih artikel untuk dibandingkan' : 'Sumber untuk matriks Anda'}</h2><p className="mt-1 text-xs leading-5 text-[#8d9991]">Gunakan setidaknya dua sumber tersimpan. AI tidak akan menambahkan penelitian dari luar.</p></div><div className="max-h-80 space-y-2 overflow-y-auto">{papers.map((paper) => <label key={paper.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#e9ebe7] p-3 hover:bg-[#fbfaf7]"><input type="checkbox" checked={selected.includes(paper.id)} onChange={() => toggle(paper.id)} className="mt-1 accent-[#17443d]" /><span className="min-w-0"><span className="block text-xs font-semibold leading-5">{paper.title}</span><span className="mt-1 block text-[10px] text-[#98a39b]">{paper.year || 'Tahun tidak diketahui'} · {paper.doi || 'DOI tidak tersedia'}</span></span></label>)}</div>{papers.length === 0 && <p className="py-5 text-center text-xs text-[#98a39b]">Simpan artikel ke pustaka terlebih dahulu.</p>}<label className="mt-4 block space-y-1.5"><span className="text-xs font-semibold text-[#66766c]">Proyek riset (opsional)</span><select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full rounded-xl border border-[#e4e6e1] bg-white px-3 py-2.5 text-xs"><option value="">Tanpa proyek</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><Button onClick={() => void run()} disabled={busy || chosen.length < 2} className="mt-4 w-full">{busy ? <LoaderCircle size={15} className="animate-spin" /> : kind === 'gap' ? <Target size={15} /> : <Table2 size={15} />}{busy ? 'Memproses…' : kind === 'gap' ? 'Telusuri kesenjangan riset' : 'Buat matriks riset'}</Button></Card>{result ? <AiResult title={kind === 'gap' ? 'Penelusuran kesenjangan berbasis sumber' : 'Matriks riset'} result={result} /> : <Card><EmptyState icon={kind === 'gap' ? Target : Table2} title={kind === 'gap' ? 'Temukan pertanyaan yang belum terjawab' : 'Satukan penelitian terdahulu'} text={kind === 'gap' ? 'Bandingkan sumber tersimpan untuk menelusuri kemungkinan kesenjangan. Verifikasi setiap saran sebagai hipotesis.' : 'Buat rangkuman metode, konstruk, hasil, dan keterbatasan berdasarkan sumber.'} /></Card>}</div>
 }
 
-function AssistantPage({ projects, onRun, onSave, onError }: { projects: Project[]; onRun: (action: string, prompt: string) => Promise<string>; onSave: (kind: string, title: string, input: Record<string, unknown>, result: string) => Promise<void>; onError: (message: string) => void }) {
-  const [question, setQuestion] = useState('')
-  const [projectId, setProjectId] = useState('')
-  const [result, setResult] = useState('')
-  const [busy, setBusy] = useState(false)
-  const suggestions = ['Bantu saya menyempurnakan pertanyaan riset', 'Sarankan beberapa judul tesis untuk topik saya', 'Bandingkan pendekatan kualitatif dan kuantitatif', 'Bantu saya menyusun hipotesis yang dapat diuji']
-  const ask = async (event?: FormEvent) => {
-    event?.preventDefault()
-    if (!question.trim()) return
-    setBusy(true); setResult('')
-    const project = projects.find((item) => item.id === projectId)
-    const prompt = `Bantu peneliti mempertimbangkan permintaannya. Tawarkan beberapa pilihan dan jelaskan konsekuensinya; jangan menyajikan temuan atau sitasi yang dikarang. Jika detail belum tersedia, jelaskan asumsi dan ajukan pertanyaan lanjutan yang berguna.\\nKonteks proyek: ${project ? `${project.title}; topik: ${project.topic || project.description || 'tidak ditentukan'}` : 'Konteks proyek tidak diberikan.'}\\nPermintaan peneliti: ${question}`
-    try { const answer = await onRun('assistant', prompt); await onSave('assistant', question.slice(0, 100), { project_id: projectId || null, question }, answer); setResult(answer) }
-    catch (error) { onError(error instanceof Error ? error.message : 'Asisten tidak dapat menyelesaikan permintaan ini.') }
-    finally { setBusy(false) }
-  }
-  return <div className="mx-auto max-w-[850px] space-y-5">  <Card className="overflow-hidden"><div className="bg-[#eaf0ed] p-5 sm:p-7"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-forest shadow-sm"><Sparkles size={19} /></span><h2 className="mt-4 font-display text-xl font-bold">Mitra tepercaya untuk mengembangkan gagasan berikutnya.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#75847a]">Kembangkan pertanyaan riset, judul, hipotesis, dan metodologi. Gunakan saran sebagai titik awal, bukan pengganti pertimbangan akademik.</p></div><form onSubmit={ask} className="space-y-4 p-5 sm:p-6"><label className="block space-y-1.5"><span className="text-sm font-semibold text-[#46564c]">Apa yang sedang Anda pikirkan?</span><textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ceritakan topik, pertanyaan, atau tantangan riset Anda…" className="min-h-36 w-full resize-y rounded-xl border border-[#e4e6e1] bg-[#fbfaf7] p-3.5 text-sm outline-none focus:border-sage focus:ring-4 focus:ring-[#e9e1d4]/60" /></label><div className="flex flex-wrap items-end justify-between gap-3"><label className="block min-w-48 space-y-1.5"><span className="text-xs font-semibold text-[#66766c]">Konteks proyek (opsional)</span><select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full rounded-xl border border-[#e4e6e1] bg-white px-3 py-2.5 text-xs"><option value="">Tanpa proyek</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><Button type="submit" disabled={busy || !question.trim()}>{busy ? <LoaderCircle size={15} className="animate-spin" /> : <ArrowRight size={15} />}{busy ? 'Berpikir…' : 'Tanya asisten'}</Button></div></form><div className="border-t border-[#ebece8] px-5 py-4"><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#99a39b]">Coba tanyakan</div><div className="flex flex-wrap gap-2">{suggestions.map((text) => <button key={text} onClick={() => setQuestion(text)} className="rounded-full border border-[#e7ede7] px-3 py-1.5 text-[11px] text-[#64736a] hover:border-soft hover:bg-[#f4f3ef]">{text}</button>)}</div></div></Card>{result && <AiResult title="Jawaban asisten" result={result} />}</div>
-}
-
 function QuestionnairePage({ projects, onRun, onSave, onError }: { projects: Project[]; onRun: (action: string, prompt: string) => Promise<string>; onSave: (kind: string, title: string, input: Record<string, unknown>, result: string) => Promise<void>; onError: (message: string) => void }) {
   const [topic, setTopic] = useState('')
   const [population, setPopulation] = useState('')
@@ -898,7 +1051,7 @@ function ReportsPage({ outputs }: { outputs: ResearchOutput[] }) {
       setExportError(error instanceof Error ? error.message : 'Ekspor DOCX gagal.')
     }
   }
-  return <div className="grid items-start gap-5 lg:grid-cols-[.72fr_1.28fr]"><Card className="p-5"><h2 className="font-display text-sm font-bold">Hasil riset tersimpan</h2><p className="mt-1 text-xs text-[#8d9991]">Pilih analisis atau catatan riset untuk diekspor.</p><div className="mt-4 space-y-2">{outputs.map((item) => <button key={item.id} onClick={() => { setSelectedId(item.id); setExportError('') }} className={`w-full rounded-xl border p-3 text-left ${selectedId === item.id ? 'border-sage bg-[#edf2ef]' : 'border-[#e9ebe7] hover:bg-[#fbfaf7]'}`}><span className="block truncate text-xs font-semibold">{item.title || item.kind}</span><span className="mt-1 block text-[10px] capitalize text-[#98a39b]">{item.kind} · {new Date(item.created_at).toLocaleDateString()}</span></button>)}</div>{outputs.length === 0 && <p className="py-6 text-center text-xs text-[#98a39b]">Hasil riset berbantuan AI Anda akan muncul di sini.</p>}</Card><Card className="p-5 sm:p-6">{selected ? <><div className="flex flex-wrap items-start justify-between gap-3"><div><span className="rounded-full bg-[#eaf0ed] px-2.5 py-1 text-[10px] font-bold uppercase text-forest">{researchKindLabel(selected.kind)}</span><h2 className="mt-3 font-display text-lg font-bold">{selected.title}</h2></div><div className="flex gap-2"><Button variant="secondary" onClick={() => void exportPdf()}><ArrowDownToLine size={14} /> PDF</Button><Button onClick={() => void exportDocx()}><ArrowDownToLine size={14} /> DOCX</Button></div></div>{exportError && <p role="alert" className="mt-3 text-xs text-[#a54c3d]">{exportError}</p>}<div className="mt-5 max-h-[60vh] overflow-y-auto whitespace-pre-wrap border-t border-[#e9ebe7] pt-4 text-sm leading-7 text-[#53645a]">{content || JSON.stringify(selected.output, null, 2)}</div></> : <EmptyState icon={FileText} title="Ekspor hasil riset" text="Pilih analisis, matriks, kuesioner, atau jawaban asisten yang tersimpan untuk diunduh sebagai PDF atau DOCX." />}</Card></div>
+  return <div className="grid items-start gap-5 lg:grid-cols-[.72fr_1.28fr]"><Card className="p-5"><h2 className="font-display text-sm font-bold">Hasil riset tersimpan</h2><p className="mt-1 text-xs text-[#8d9991]">Pilih analisis atau catatan riset untuk diekspor.</p><div className="mt-4 space-y-2">{outputs.map((item) => <button key={item.id} onClick={() => { setSelectedId(item.id); setExportError('') }} className={`w-full rounded-xl border p-3 text-left ${selectedId === item.id ? 'border-sage bg-[#edf2ef]' : 'border-[#e9ebe7] hover:bg-[#fbfaf7]'}`}><span className="block truncate text-xs font-semibold">{item.title || item.kind}</span><span className="mt-1 block text-[10px] capitalize text-[#98a39b]">{item.kind} · {new Date(item.created_at).toLocaleDateString()}</span></button>)}</div>{outputs.length === 0 && <p className="py-6 text-center text-xs text-[#98a39b]">Hasil riset Anda akan muncul di sini.</p>}</Card><Card className="p-5 sm:p-6">{selected ? <><div className="flex flex-wrap items-start justify-between gap-3"><div><span className="rounded-full bg-[#eaf0ed] px-2.5 py-1 text-[10px] font-bold uppercase text-forest">{researchKindLabel(selected.kind)}</span><h2 className="mt-3 font-display text-lg font-bold">{selected.title}</h2></div><div className="flex gap-2"><Button variant="secondary" onClick={() => void exportPdf()}><ArrowDownToLine size={14} /> PDF</Button><Button onClick={() => void exportDocx()}><ArrowDownToLine size={14} /> DOCX</Button></div></div>{exportError && <p role="alert" className="mt-3 text-xs text-[#a54c3d]">{exportError}</p>}<div className="mt-5 max-h-[60vh] overflow-y-auto whitespace-pre-wrap border-t border-[#e9ebe7] pt-4 text-sm leading-7 text-[#53645a]">{content || JSON.stringify(selected.output, null, 2)}</div></> : <EmptyState icon={FileText} title="Ekspor hasil riset" text="Pilih analisis, matriks, kuesioner, atau catatan riset tersimpan untuk diunduh sebagai PDF atau DOCX." />}</Card></div>
 }
 
 function safeFileName(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'researchlens-report' }

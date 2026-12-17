@@ -16,7 +16,7 @@ const LINKS = [
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { account, logout } = useAuth();
+  const { account, logout, openAuth, isLoggedIn } = useAuth();
 
   return (
     <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-line">
@@ -52,8 +52,21 @@ export default function Navbar() {
             })}
           </div>
 
-          <div className="flex items-center gap-4">
-            {account ? (
+          <div className="flex items-center gap-3">
+            {!isLoggedIn ? (
+              <button
+                onClick={() => openAuth("login")}
+                className="hidden sm:block text-sm font-medium text-slate hover:text-ink transition"
+              >
+                Masuk
+              </button>
+            ) : (
+              <span className="hidden sm:block text-sm font-medium text-ink">
+                {account?.name}
+              </span>
+            )}
+            
+            {isLoggedIn ? (
               <button
                 onClick={() => logout()}
                 className="flex items-center gap-2 text-sm text-slate hover:text-danger transition-colors"

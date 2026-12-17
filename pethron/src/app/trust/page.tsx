@@ -49,7 +49,7 @@ const FAQS = [
     a: "Pada Guest Mode, data tersimpan di penyimpanan lokal browser (localStorage). Jika kamu ingin menyimpan progres secara permanen atau mengaksesnya di perangkat lain, silakan buat akun gratis agar riwayat otomatis tersinkronisasi.",
   },
   {
-    q: "Berapa lama paket Pro Solo aktif setelah pembayaran QRIS?",
+    q: "Berapa lama paket Solo Pass aktif setelah pembayaran QRIS?",
     a: "Otomatis aktif dalam hitungan detik setelah sistem menerima status pembayaran PAID. Jika ada kendala verifikasi, kamu bisa menekan tombol Cek Status di modal pembayaran atau menghubungi tim dukungan kami.",
   },
   {
@@ -177,7 +177,7 @@ export default function TrustPage() {
                 Tim Pethron siap bantu sebelum hari-H presentasimu.
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-slate sm:text-sm">
-                Ada pertanyaan soal aktivasi Pro Solo, kerja sama tim lomba/inkubator kampus, atau kendala pembayaran QRIS? Hubungi kami dan kami balas maksimal 1x24 jam kerja.
+                Ada pertanyaan soal aktivasi Solo Pass, kerja sama tim lomba/inkubator kampus, atau kendala pembayaran QRIS? Hubungi kami dan kami balas maksimal 1x24 jam kerja.
               </p>
             </div>
 

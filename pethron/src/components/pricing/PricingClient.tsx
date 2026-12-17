@@ -24,15 +24,15 @@ const FAQ = [
   },
   {
     q: "Pembayarannya gimana?",
-    a: "Pakai QRIS dinamis dari Sumopod. Nominalnya otomatis sesuai paket, tinggal scan pakai e-wallet atau m-banking. Setelah status pembayaran PAID, paket langsung aktif.",
+    a: "Setelah klik paket, sistem memproses order lalu mengarahkan ke QRIS statis sesuai nominal paket bila QR dinamis belum tersedia. Setelah bayar, unggah bukti pembayaran dan paket akan aktif setelah diverifikasi.",
   },
   {
     q: "Bisa berhenti kapan aja?",
     a: "Bisa. Ini langganan bulanan, nggak ada kontrak. Kalau nggak diperpanjang, akun balik ke Free dan riwayat latihan tetap aman.",
   },
   {
-    q: "Beda Pro Solo sama Team Pack?",
-    a: "Pro Solo buat kamu sendiri: unlimited sesi sampai 15 menit plus semua persona juri. Team Pack nambah kapasitas 1 tim sampai 5 orang, shared history, dan Golden Answer library bareng.",
+    q: "Beda Solo Pass sama Squad?",
+    a: "Solo Pass buat kamu sendiri: unlimited sesi sampai 15 menit plus semua persona juri. Squad nambah kapasitas 1 tim sampai 5 orang, shared history, dan Golden Answer library bareng.",
   },
 ];
 
@@ -55,7 +55,7 @@ export default function PricingClient() {
     <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
       <div className="text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1 text-xs font-semibold text-sky-dark">
-          <CreditCard className="h-3.5 w-3.5 text-sky-dark" /> Bayar pakai QRIS, aktif otomatis
+          <CreditCard className="h-3.5 w-3.5 text-sky-dark" /> Bayar pakai QRIS &amp; konfirmasi bukti
         </span>
         <h1 className="mx-auto mt-4 max-w-2xl font-display text-4xl font-extrabold leading-[1.1] tracking-tight text-ink sm:text-5xl">
           Investasi kecil buat momen{" "}
@@ -188,8 +188,8 @@ export default function PricingClient() {
 
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
         {[
-          { icon: Zap, title: "Aktif langsung", body: "Status PAID dari Sumopod langsung naikin tier akun kamu." },
-          { icon: Users, title: "Ramah tim", body: "Team Pack muat sampai 5 orang buat latihan bareng." },
+          { icon: Zap, title: "Verifikasi jelas", body: "Unggah bukti bayar lalu paket aktif setelah dicek dan disetujui." },
+          { icon: Users, title: "Ramah tim", body: "Squad muat sampai 5 orang buat latihan bareng." },
           { icon: BadgeCheck, title: "Tanpa kontrak", body: "Langganan bulanan, berhenti kapan aja tanpa drama." },
         ].map((item) => (
           <div key={item.title} className="flex items-start gap-3 rounded-2xl tactile-card p-4">
