@@ -25,7 +25,7 @@ export interface Order {
   qrString?: string;
   qrUrl?: string;
   providerRef?: string;
-  provider: "sumopod" | "unconfigured";
+  provider: "doku" | "sumopod" | "unconfigured";
   userId?: string;
   userEmail?: string;
   unlockToken?: string;
@@ -149,7 +149,7 @@ export function createOrder(input: {
   kind?: SessionKind;
   amount: number;
   sessionId?: string;
-  provider: "sumopod" | "unconfigured";
+  provider: "doku" | "sumopod" | "unconfigured";
   note?: string;
   userId?: string;
   userEmail?: string;

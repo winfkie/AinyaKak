@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
+import { createDokuCheckout, dokuSettings } from "@/lib/doku";
 import { demoAllowed, missingSumopodFields, orderView, PAYMENT_SETUP_STEPS } from "@/lib/payment";
 import { createOrder, getEssay, getSession, updateOrder } from "@/lib/store";
 import { buildChargePayload, createQrisCharge, sumopodSettings } from "@/lib/sumopod";
@@ -43,8 +44,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "kind wajib untuk membuka satu sesi." }, { status: 400 });
     }
 
-    // Tanpa sessionId (dibeli dari navbar / halaman lain): setelah PAID kredit 1 sesi
-    // sesuai kind ditambahkan ke kuota akun.
     if (!sessionId) {
       // lanjut membuat order
     } else if (kind === "interview") {
@@ -64,9 +63,56 @@ export async function POST(request: Request) {
     }
   }
 
-  const settings = sumopodSettings();
+  const doku = dokuSettings();
   const amount = product === "sprint" ? PRICE_SPRINT : PRICE_SESSION;
 
+  if (doku.configured) {
+    const order = createOrder({
+      product: product as OrderProduct,
+      kind,
+      amount,
+      sessionId,
+      provider: "doku",
+      userId: user?.id,
+      userEmail: user?.email,
+    });
+
+    const charge = await createDokuCheckout(order, doku);
+    if (!charge.ok) {
+      updateOrder(order.id, { note: charge.error });
+      return NextResponse.json({
+        ok: true as const,
+        configured: true,
+        order: orderView(order),
+        demoMode: (process.env.ALLOW_PAYMENT_SIMULATION || "").trim().toLowerCase() === "true",
+        missing: [],
+        endpoint: `${doku.baseUrl}${doku.paymentPath}`,
+        webhookConfigured: true,
+        chargeError: charge.error,
+        message: "Order dibuat, tetapi halaman pembayaran DOKU belum bisa dibuka. Coba lagi sebentar.",
+      });
+    }
+
+    const updated =
+      updateOrder(order.id, {
+        qrUrl: charge.paymentUrl,
+        providerRef: charge.providerRef,
+      }) ?? order;
+
+    return NextResponse.json({
+      ok: true as const,
+      configured: true,
+      order: orderView(updated),
+      paymentUrl: charge.paymentUrl,
+      demoMode: (process.env.ALLOW_PAYMENT_SIMULATION || "").trim().toLowerCase() === "true",
+      missing: [],
+      endpoint: `${doku.baseUrl}${doku.paymentPath}`,
+      webhookConfigured: true,
+      message: "Order DOKU dibuat.",
+    });
+  }
+
+  const settings = sumopodSettings();
   const order = createOrder({
     product: product as OrderProduct,
     kind,
