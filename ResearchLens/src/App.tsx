@@ -521,15 +521,21 @@ async function edgeFunctionErrorMessage(error: unknown) {
     if (context instanceof Response) {
       const body = await context.text()
       let detail = ''
+      let errorCode = ''
       try {
         const parsed: unknown = JSON.parse(body)
-        if (typeof parsed === 'object' && parsed !== null && 'error' in parsed && typeof parsed.error === 'string') {
-          detail = parsed.error
+        if (typeof parsed === 'object' && parsed !== null) {
+          if ('error' in parsed && typeof parsed.error === 'string') {
+            detail = parsed.error
+          } else if ('message' in parsed && typeof parsed.message === 'string') {
+            detail = parsed.message
+          }
+          if ('code' in parsed && typeof parsed.code === 'string') errorCode = parsed.code
         }
       } catch {
         detail = body.trim()
       }
-      if (context.status === 404) return 'Fungsi AI belum ditemukan di Supabase. Deploy fungsi researchlens-ai terlebih dahulu.'
+      if (context.status === 404 && errorCode === 'NOT_FOUND') return 'Fungsi AI belum ditemukan di Supabase. Deploy fungsi researchlens-ai terlebih dahulu.'
       if (detail === 'Konfigurasi server AI belum lengkap (GEMINI_API_KEY).') return 'Secret GEMINI_API_KEY belum dikonfigurasi untuk Edge Function di Supabase.'
       if (detail.startsWith('Kuota AI bulanan sudah habis')) return detail
       if (detail) return detail

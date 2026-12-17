@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
     }
     quotaReserved = true
 
-    const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
+    const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite'
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },

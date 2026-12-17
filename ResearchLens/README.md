@@ -10,7 +10,7 @@ ResearchLens is a React, Vite, TypeScript, and Tailwind research workspace with 
    For Vercel, set the same variable names in **Project Settings → Environment Variables** for Production (and Preview if needed). Set the project root directory to `ResearchLens`. Vite reads these values at build time, so redeploy after changing them.
    In Supabase Auth URL Configuration, allow `https://researchlens-beta.vercel.app/reset-password` and the local `/reset-password` URL for the development server's current origin.
 4. Apply `supabase/migrations/001_researchlens.sql` in the Supabase SQL Editor (or with the Supabase CLI).
-5. Copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `GEMINI_API_KEY` for local Edge Function development. Optionally set `GEMINI_MODEL` (defaults to `gemini-2.5-flash`) and `APP_ORIGIN` (your deployed frontend origin). These are server-side settings; do not use a `VITE_` prefix.
+5. Copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `GEMINI_API_KEY` for local Edge Function development. Optionally set `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`) and `APP_ORIGIN` (your deployed frontend origin). These are server-side settings; do not use a `VITE_` prefix.
 6. Link the Supabase CLI to your project, then deploy the functions:
 
    ```sh
