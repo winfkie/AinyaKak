@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { HALAMAN_INFO } from "@/components/halaman-info";
 import { IkonKulkas } from "@/components/icons";
 
 export function SiteFooter() {
@@ -12,6 +15,17 @@ export function SiteFooter() {
           <p className="mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-tinta/50">
             Resep dari isi kulkas, buat anak kos, dapur keluarga, dan yang lagi jaga asupan.
           </p>
+          <nav aria-label="Tautan informasi" className="-ml-2 mt-2.5 flex flex-wrap gap-x-1 gap-y-0.5">
+            {HALAMAN_INFO.map((halaman) => (
+              <Link
+                key={halaman.href}
+                href={halaman.href}
+                className="rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-biru-tua/75 transition hover:bg-kuning-muda hover:text-biru-tua"
+              >
+                {halaman.label}
+              </Link>
+            ))}
+          </nav>
         </div>
 
         <div className="text-[12px] leading-relaxed text-tinta/45 md:text-right">

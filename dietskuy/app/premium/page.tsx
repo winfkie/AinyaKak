@@ -56,6 +56,24 @@ export default function HalamanPremium() {
 
           <TombolBayar />
 
+          <p className="mt-3 text-center text-[11.5px] leading-relaxed text-tinta/45">
+            Sebelum bayar, baca{" "}
+            <Link
+              href="/syarat"
+              className="font-semibold text-biru-tua underline decoration-kuning decoration-2 underline-offset-2"
+            >
+              Syarat
+            </Link>{" "}
+            dan{" "}
+            <Link
+              href="/refund"
+              className="font-semibold text-biru-tua underline decoration-kuning decoration-2 underline-offset-2"
+            >
+              Refund
+            </Link>
+            .
+          </p>
+
           <div className="mt-6 flex items-center justify-between gap-3 border-t border-garis pt-4">
             <Link
               href="/"
