@@ -10,8 +10,7 @@ export default function Footer() {
           <div>
             <BrandLogo size="sm" />
             <p className="mt-3 max-w-sm text-xs leading-relaxed text-slate">
-              AI Pitch &amp; Defense Studio untuk founder muda, mahasiswa sidang, dan tim lomba bisnis.
-              Latihan terstruktur dengan umpan balik real-time dan privasi terjaga.
+              Studio latihan pitching dan presentasi untuk mahasiswa, tim lomba bisnis, dan persiapan sidang skripsi atau karya ilmiah. Latihan terstruktur dengan umpan balik real-time.
             </p>
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-sky-soft px-3 py-1 text-[11px] font-semibold text-sky-dark">
               <ShieldCheck className="h-3.5 w-3.5" /> Privacy-First &amp; QRIS Verified
@@ -54,7 +53,7 @@ export default function Footer() {
 
         <div className="mt-8 flex flex-col items-center justify-between gap-2 border-t border-line pt-6 text-[11px] text-slate sm:flex-row">
           <p>&copy; {new Date().getFullYear()} Pethron Studio. Hak cipta dilindungi.</p>
-          <p>Dirancang untuk presentasi yang tenang, tajam, dan meyakinkan.</p>
+          <p>Built for calm, sharp, confident delivery.</p>
         </div>
       </div>
     </footer>

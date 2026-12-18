@@ -185,10 +185,10 @@ export default function TrustPage() {
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate">Email Dukungan</p>
                 <a
-                  href="mailto:gyeoulino@gmail.com"
+                  href="mailto:cyraptoryoa@gmail.com"
                   className="mt-1 inline-flex items-center gap-2 text-sm font-bold text-sky-dark hover:underline"
                 >
-                  <Mail className="h-4 w-4" /> gyeoulino@gmail.com
+                  <Mail className="h-4 w-4" /> cyraptoryoa@gmail.com
                 </a>
               </div>
               <div className="border-t border-line pt-3">
