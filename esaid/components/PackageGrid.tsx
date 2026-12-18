@@ -20,8 +20,12 @@ const PACKAGES: {
   {
     name: "Gratis",
     price: "Rp0",
-    note: "Coba dulu, tanpa kartu.",
-    items: ["1× skor ringkas esai", "2 pertanyaan wawancara", "Riwayat tersimpan di akun"],
+    note: "Percobaan awal terbatas, tanpa kartu.",
+    items: [
+      "Percobaan terbatas: 1× skor ringkas esai",
+      "2 pertanyaan wawancara awal",
+      "Riwayat tersimpan di akun",
+    ],
     cta: "Mulai gratis",
     featured: false,
   },

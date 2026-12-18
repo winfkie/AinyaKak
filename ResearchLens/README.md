@@ -10,17 +10,20 @@ ResearchLens is a React, Vite, TypeScript, and Tailwind research workspace with 
    For Vercel, set the same variable names in **Project Settings → Environment Variables** for Production (and Preview if needed). Set the project root directory to `ResearchLens`. Vite reads these values at build time, so redeploy after changing them.
    In Supabase Auth URL Configuration, allow `https://researchlens-beta.vercel.app/reset-password` and the local `/reset-password` URL for the development server's current origin.
 4. Apply `supabase/migrations/001_researchlens.sql` in the Supabase SQL Editor (or with the Supabase CLI).
-5. In Supabase Dashboard, open **Edge Functions → Secrets** and set `OPENAI_API_KEY`. Optionally set `OPENAI_MODEL` and `APP_ORIGIN` (your deployed frontend origin). These are server-side secrets; putting them in the Vite frontend does not configure the deployed function.
+5. Copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `GEMINI_API_KEY` for local Edge Function development. Optionally set `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`) and `APP_ORIGIN` (your deployed frontend origin). These are server-side settings; do not use a `VITE_` prefix.
 6. Link the Supabase CLI to your project, then deploy the functions:
 
    ```sh
    npx supabase login
    npx supabase link --project-ref <your-project-ref>
+   npx supabase secrets set --env-file supabase/functions/.env
    npx supabase functions deploy researchlens-ai
    npx supabase functions deploy researchlens-admin
    ```
 
-   The AI tools return an error until `researchlens-ai` is deployed and `OPENAI_API_KEY` is set in Supabase. Never paste the OpenAI key into browser code or a `VITE_` variable.
+   The AI tools return an error until `researchlens-ai` is deployed and `GEMINI_API_KEY` is set in Supabase. Never paste the Gemini key into browser code or a `VITE_` variable. To run the function locally, use `npx supabase functions serve researchlens-ai --env-file supabase/functions/.env`.
+
+   If a key has been shared in a chat or committed to source control, revoke it and generate a replacement before using it.
 
 7. Start the frontend with `npm run dev`.
 
@@ -32,7 +35,7 @@ set role = 'admin'
 where id = (select id from auth.users where email = 'admin@example.com');
 ```
 
-Never put an OpenAI key or Supabase service-role key in a `VITE_` variable or browser code. The AI and account-administration functions require server-side secrets. Supabase provides `SUPABASE_SERVICE_ROLE_KEY` to deployed Edge Functions; do not add it to `.env`.
+Never put a Gemini key or Supabase service-role key in a `VITE_` variable or browser code. The AI and account-administration functions require server-side secrets. Supabase provides `SUPABASE_SERVICE_ROLE_KEY` to deployed Edge Functions; do not add it to `.env`.
 
 ## Implemented capabilities
 
@@ -40,7 +43,7 @@ Never put an OpenAI key or Supabase service-role key in a `VITE_` variable or br
 - Persistent, per-user research projects, scholarly records, saved outputs, and citations protected by RLS.
 - Direct Crossref and OpenAlex API search; search metadata is saved as returned, not generated.
 - Private PDF uploads to Supabase Storage with a 25 MB file limit, browser PDF text extraction, and signed-URL reading.
-- Authenticated OpenAI requests through an Edge Function. AI prompts use supplied source text only and explicitly avoid invented papers, citations, DOIs, or findings.
+- Authenticated Google Gemini requests through an Edge Function. AI prompts use supplied source text only and explicitly avoid invented papers, citations, DOIs, or findings.
 - Monthly AI usage allowances enforced by a database function: Free 5, Pro 200, Team 1,000 prompts.
 - Admin-only user listing, plan assignment, account suspension/restoration, and usage statistics through a role-checked Edge Function.
 - Draft APA 7, IEEE, Harvard, and Chicago-style citations from supplied metadata; PDF and DOCX exports of saved research outputs.

@@ -145,7 +145,7 @@ export interface OrderView {
   qrString?: string;
   qrUrl?: string;
   providerRef?: string;
-  provider: "sumopod" | "unconfigured";
+  provider: "doku" | "sumopod" | "unconfigured";
 }
 
 export interface ApiError {

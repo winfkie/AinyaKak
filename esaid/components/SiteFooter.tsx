@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Wordmark } from "./Wordmark";
 
+const INSTAGRAM = "https://www.instagram.com/esaid.beasiswa";
+
 const LEGAL = [
   { href: "/panduan-penilaian", label: "Panduan Penilaian" },
   { href: "/syarat-ketentuan", label: "Syarat & Ketentuan" },
@@ -29,6 +31,18 @@ export function SiteFooter() {
                 </Link>
               </span>
             ))}
+            <span className="flex items-center gap-4">
+              <span aria-hidden className="text-line">·</span>
+              <a
+                href={INSTAGRAM}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="esaid di Instagram"
+                className="transition hover:text-cobalt"
+              >
+                Instagram
+              </a>
+            </span>
           </nav>
         </div>
 

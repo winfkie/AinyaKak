@@ -25,7 +25,7 @@ export interface Order {
   qrString?: string;
   qrUrl?: string;
   providerRef?: string;
-  provider: "sumopod" | "unconfigured";
+  provider: "doku" | "sumopod" | "unconfigured";
   userId?: string;
   userEmail?: string;
   unlockToken?: string;
@@ -149,7 +149,7 @@ export function createOrder(input: {
   kind?: SessionKind;
   amount: number;
   sessionId?: string;
-  provider: "sumopod" | "unconfigured";
+  provider: "doku" | "sumopod" | "unconfigured";
   note?: string;
   userId?: string;
   userEmail?: string;
@@ -231,6 +231,15 @@ function applyEntitlements(db: Db, order: Order): void {
         db.essays[essay.id] = essay;
       }
     }
+  }
+
+  // Unlock Sesi Ini dibeli tanpa sesi aktif: simpan sebagai 1 kredit sesi.
+  if (order.product === "session" && !order.sessionId && order.userId) {
+    const quota = ensureQuota(db, order.userId, order.userEmail ?? "");
+    if (kind === "interview") quota.interviewCredits += 1;
+    else quota.essayCredits += 1;
+    quota.updatedAt = new Date().toISOString();
+    db.quotas[quota.userId] = quota;
   }
 }
 
