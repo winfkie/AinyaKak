@@ -3,7 +3,7 @@
 Web rekomendasi 3 resep berbasis AI dari bahan yang ada di kulkas (ketik atau foto).
 
 - Web: https://dietskuy.my.id
-- Kelompok: [isi nama kelompok] · Pengembang dietskuy: [isi nama]
+- Kelompok: 3 · Pengembang dietskuy: Nadine Isya Abdia
 
 ## Fitur
 - Ketik bahan: gratis tanpa login. Foto kulkas: wajib login, 2 foto/hari (gratis), 30 foto/hari (Premium Rp29.000/60 hari).
