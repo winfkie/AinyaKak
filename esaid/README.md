@@ -1,6 +1,7 @@
 # esaid
 
-Platform persiapan esai dan simulasi wawancara beasiswa dengan penilaian terukur. Next.js App Router + TypeScript + Tailwind CSS, Supabase Auth, dan pembayaran QRIS.
+Platform persiapan esai dan simulasi wawancara beasiswa dengan penilaian terukur. Next.js App Router + TypeScript + Tailwind CSS, Supabase Auth, deployment Cloudflare Workers via OpenNext, dan pembayaran QRIS.
+**Live Demo:** https://esaid.beasiswa-id.workers.dev
 
 ## Fitur
 
