@@ -81,7 +81,7 @@
     <div class="page-wide">
 
       <p class="sandbox-banner" id="sandboxBanner" role="status" hidden>
-        Mode uji aktif — pembayaran QRIS tidak memakai uang nyata.
+        Mode uji aktif — pembayaran online (e-wallet/QRIS) tidak memakai uang nyata.
       </p>
 
       <!-- ============ HERO ============ -->
@@ -91,7 +91,7 @@
           <h1>Punya lapak bagus di Car Free Day Semarang, tinggal pilih di peta.</h1>
           <p class="hero-sub">
             Lihat peta koridor CFD — Simpang Lima sampai Tugu Muda — klik spot 3×3 m
-            yang kosong, pesan, bayar QRIS. Selesai dalam hitungan menit.
+            yang kosong, pesan, bayar via e-wallet atau QRIS. Selesai dalam hitungan menit.
           </p>
           <a href="#peta" class="btn btn-primary">Pilih Lapak Sekarang</a>
           <p class="hero-note">Tanpa login · e-tiket langsung ke HP kamu</p>
@@ -115,7 +115,7 @@
           <ol class="steps steps-compact">
             <li><strong>Pilih minggu &amp; lapak</strong> di peta.</li>
             <li><strong>Isi data singkat</strong> — nama, jenis usaha, nomor WhatsApp.</li>
-            <li><strong>Bayar via QRIS</strong> — scan pakai aplikasi apa pun.</li>
+            <li><strong>Bayar via e-wallet/QRIS</strong> — pilih metode favoritmu.</li>
             <li><strong>E-tiket muncul</strong> — tunjukkan QR di lapak saat Minggu pagi.</li>
           </ol>
           <p class="note">Pemilik lapak wajib mengurus <em>Izin Pemeriahan Car Free Day</em> dari DLH Kota Semarang.</p>
@@ -188,7 +188,11 @@
                 <fieldset class="pay-methods">
                   <legend>Metode pembayaran</legend>
                   <label class="pay-option">
-                    <input type="radio" name="payment_method" value="qris" checked>
+                    <input type="radio" name="payment_method" value="ewallet" checked>
+                    <span><strong>E-wallet</strong><small>DANA, OVO, ShopeePay, atau LinkAja via DOKU Checkout. Biaya layanan ditampilkan saat checkout.</small></span>
+                  </label>
+                  <label class="pay-option">
+                    <input type="radio" name="payment_method" value="qris">
                     <span><strong id="gwQrisLabel">QRIS</strong><small>Bayar otomatis via QRIS. Biaya layanan ditampilkan saat checkout.</small></span>
                   </label>
                   <label class="pay-option">
@@ -196,7 +200,7 @@
                     <span><strong>Transfer manual</strong><small>Konfirmasi pembayaran lewat WhatsApp admin.</small></span>
                   </label>
                 </fieldset>
-                <p class="small muted" id="payMethodHint">Jika QRIS gagal dibuat, sistem otomatis fallback ke transfer manual.</p>
+                <p class="small muted" id="payMethodHint">Jika pembayaran online gagal dibuat, sistem otomatis fallback ke transfer manual.</p>
                 <button type="submit" class="btn btn-primary btn-block" id="bookSubmit">Pesan &amp; Bayar</button>
                 <p class="small muted" style="margin:10px 0 0">Dengan menekan <strong>Pesan &amp; Bayar</strong>, kamu menyetujui data (nama &amp; WA) dipakai untuk pengelolaan lapak ini.</p>
               </form>

@@ -81,7 +81,8 @@
         if (p === "midtrans") return "Midtrans";
         return p ? String(p) : "";
       };
-      const qrisLabel = (p) => p && p !== "manual" ? "QRIS — " + gatewayName(p) : "QRIS";
+      const onlineLabel = (p, m) => (m === "ewallet" ? "E-wallet" : "QRIS") + (p && p !== "manual" ? " — " + gatewayName(p) : "");
+      const TRANSFER_ACCOUNT = "BSI 456734801 a.n. Aidan";
 
       function snapFor(spot, iso) {
         try {
@@ -128,7 +129,7 @@
         $("#tWa").textContent = b.wa_number;
         $("#tMethod").textContent = b.payment_method === "transfer"
           ? "Transfer manual"
-          : qrisLabel(b.payment_provider);
+          : onlineLabel(b.payment_provider, b.payment_method);
         $("#tPrice").textContent = rupiah(b.amount_idr);
         $("#tFee").textContent = b.payment_fee_idr ? rupiah(b.payment_fee_idr) : "—";
         $("#tTotal").textContent = rupiah(b.customer_total_idr || (Number(b.amount_idr) + Number(b.payment_fee_idr || 0)));
@@ -152,7 +153,7 @@
         const transferWa = waAdmin + "?text=" + encodeURIComponent(`Halo admin CFDSemarang, saya mau konfirmasi transfer untuk booking ${b.code} (lapak ${b.spot_code}, ${b.event_date}, ${b.name}, ${rupiah(b.amount_idr)}).`);
         if (b.status === "pending" && b.payment_method === "transfer") {
           $("#tPay").hidden = false;
-          $("#tPayMsg").innerHTML = `<strong style="color:#b3261e">${qrisLabel(b.payment_provider) || "QRIS"} gagal/dialihkan ke transfer manual.</strong> Pesanan tetap tercatat. `;
+          $("#tPayMsg").innerHTML = `<strong style="color:#b3261e">Pembayaran online gagal/dialihkan ke transfer manual.</strong> Transfer ke <strong>${TRANSFER_ACCOUNT}</strong>. Pesanan tetap tercatat. `;
           $("#tPayLink").textContent = "Lanjut ke WhatsApp";
           $("#tPayLink").href = transferWa;
           $("#tPayLink").className = "btn btn-wa";

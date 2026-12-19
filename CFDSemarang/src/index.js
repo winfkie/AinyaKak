@@ -46,6 +46,30 @@ const json = (data, status = 200) =>
   });
 const fail = (error, status = 400) => json({ ok: false, error }, status);
 
+// Header pertahanan untuk semua respons (API + aset statis).
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "content-security-policy":
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src https://fonts.gstatic.com; " +
+    "img-src 'self' data: https:; " +
+    "media-src 'self' https:; " +
+    "connect-src 'self'; " +
+    "frame-src https://www.youtube-nocookie.com https://www.youtube.com; " +
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+};
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 /* ---------- waktu (WIB) ---------- */
 const pad2 = (n) => String(n).padStart(2, "0");
 function wibNow() {
@@ -95,8 +119,19 @@ function cleanWa(v) {
   if (n.startsWith("8")) n = "62" + n;
   return n;
 }
+// Kode booking dipakai sebagai kunci publik tiket, jadi harus tidak bisa ditebak:
+// CSPRNG + 8 karakter dari alfabet 31 simbol (~31^8 ≈ 8,5×10^11 kombinasi).
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 function makeCode(spot) {
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  let rand = "";
+  while (rand.length < 8) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    for (const b of bytes) {
+      if (b >= 248) continue; // buang sisa modulo agar distribusi rata (248 = 31 × 8)
+      rand += CODE_ALPHABET[b % CODE_ALPHABET.length];
+      if (rand.length === 8) break;
+    }
+  }
   return `CFS-${spot}-${rand}`;
 }
 
@@ -169,10 +204,36 @@ async function priceFor(env, spotCode) {
   }
   return 25000;
 }
+function safeEqual(a, b) {
+  const x = new TextEncoder().encode(String(a));
+  const y = new TextEncoder().encode(String(b));
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
 function adminOk(request, env) {
   const pin = request.headers.get("x-admin-pin") || "";
   const expected = env.ADMIN_PIN || "";
-  return expected.length > 0 && pin === expected;
+  return expected.length > 0 && safeEqual(pin, expected);
+}
+
+// Rate limit sederhana per IP (best-effort, per isolate Worker).
+const RATE_BUCKETS = new Map();
+function rateLimit(request, bucket, limit, windowMs = 60_000) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const key = `${bucket}:${ip}`;
+  const now = Date.now();
+  const entry = RATE_BUCKETS.get(key);
+  if (!entry || now - entry.start > windowMs) {
+    RATE_BUCKETS.set(key, { start: now, count: 1 });
+    if (RATE_BUCKETS.size > 5000) {
+      for (const [k, v] of RATE_BUCKETS) if (now - v.start > windowMs) RATE_BUCKETS.delete(k);
+    }
+    return true;
+  }
+  entry.count++;
+  return entry.count <= limit;
 }
 
 function cleanUrl(v, max = 1000) {
@@ -287,7 +348,7 @@ async function createBooking(request, env) {
   if (name.length < 2) return fail("Nama minimal 2 karakter");
   if (!BUSINESS_TYPES.includes(type)) return fail("Jenis usaha tidak valid");
   if (!/^62\d{8,14}$/.test(wa)) return fail("Nomor WhatsApp tidak valid");
-  if (!["qris", "transfer"].includes(paymentMethod)) return fail("Metode pembayaran tidak valid");
+  if (!["qris", "ewallet", "transfer"].includes(paymentMethod)) return fail("Metode pembayaran tidak valid");
 
   const amount = await priceFor(env, spot);
   const origin = new URL(request.url).origin;
@@ -307,17 +368,22 @@ async function createBooking(request, env) {
     let customerTotal = amount;
     let apiStatus = "pending";
 
-    if (paymentMethod === "qris") {
+    if (paymentMethod === "qris" || paymentMethod === "ewallet") {
       try {
         // Fee layanan ditanggung pelanggan: 0,7% + Rp300 (sama seperti sebelumnya).
         const serviceFee = Math.round(amount * 0.007) + 300;
+        // QRIS butuh kredensial QRIS tersendiri; e-wallet memakai kanal EMONEY yang aktif.
+        const methods = paymentMethod === "ewallet"
+          ? ["EMONEY_DANA", "EMONEY_SHOPEE_PAY", "EMONEY_OVO", "EMONEY_LINKAJA"]
+          : ["QRIS"];
         const payment = await createDokuPayment(env, {
           orderId: code,
           amount: amount + serviceFee,
           successUrl: `${origin}/ticket.html?code=${encodeURIComponent(code)}&date=${encodeURIComponent(date)}`,
           cancelUrl: `${origin}/index.html?code=${encodeURIComponent(code)}#cek-pesanan`,
+          paymentMethodTypes: methods,
         });
-        effectiveMethod = "qris";
+        effectiveMethod = paymentMethod;
         provider = "doku";
         paymentRef = code;
         paymentUrl = payment.paymentUrl;
@@ -417,7 +483,7 @@ async function webhook(request, env) {
   if (!orderId || !statusCode || !gross || !signature) return fail("Payload tidak lengkap");
 
   const expected = await sha512hex(orderId + statusCode + gross + env.MIDTRANS_SERVER_KEY);
-  if (expected !== signature) return fail("Signature tidak cocok", 401);
+  if (!safeEqual(expected, signature)) return fail("Signature tidak cocok", 401);
 
   const row = await env.DB.prepare("SELECT code, amount_idr FROM bookings WHERE code = ?")
     .bind(orderId)
@@ -920,8 +986,7 @@ async function serveMedia(url, env) {
   return new Response(obj.body, { headers });
 }
 
-export default {
-  async fetch(request, env) {
+async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/api/media/") && request.method === "GET") {
@@ -933,6 +998,19 @@ export default {
       return new Response("Not found", { status: 404 });
     }
     try {
+      // Batasi percobaan brute-force / spam per IP.
+      const limit = path.startsWith("/api/admin/")
+        ? ["admin", 12]
+        : path === "/api/book" ? ["book", 20]
+        : path === "/api/booking" ? ["lookup", 30]
+        : path.endsWith("/webhook") ? ["webhook", 120]
+        : null;
+      if (limit && !rateLimit(request, limit[0], limit[1])) {
+        return new Response(JSON.stringify({ ok: false, error: "Terlalu banyak permintaan. Coba lagi nanti." }), {
+          status: 429,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "retry-after": "60" },
+        });
+      }
       if (path === "/api/status" && request.method === "GET") return await getStatus(url, env);
       if (path === "/api/payment/config" && request.method === "GET") return paymentConfig(env);
       if (path === "/api/book" && request.method === "POST") return await createBooking(request, env);
@@ -958,5 +1036,10 @@ export default {
     } catch (e) {
       return fail("Kesalahan server: " + (e && e.message ? e.message : String(e)), 500);
     }
+}
+
+export default {
+  async fetch(request, env) {
+    return withSecurityHeaders(await handle(request, env));
   },
 };

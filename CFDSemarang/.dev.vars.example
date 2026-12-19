@@ -2,6 +2,11 @@
 MIDTRANS_SERVER_KEY=Mid-server-xxxxxxxxxxxxxxxxxxxx
 ADMIN_PIN=ganti-dengan-pin-rahasia
 
+# DOKU Checkout (sandbox) — Client ID/Secret dari Integrations > API Keys
+DOKU_CLIENT_ID=
+DOKU_SECRET_KEY=
+DOKU_API_KEY=
+
 # Instagram API dengan Unified Login (Facebook Login for Business)
 IG_APP_ID=
 IG_APP_SECRET=

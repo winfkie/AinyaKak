@@ -48,8 +48,13 @@
     if (provider === "manual") return "Transfer Manual";
     return provider ? String(provider) : "QRIS";
   }
+  const TRANSFER_ACCOUNT = "BSI 456734801 a.n. Aidan";
+  function onlineLabel(provider, method) {
+    const base = method === "ewallet" ? "E-wallet" : "QRIS";
+    return provider && provider !== "manual" ? base + " — " + gatewayName(provider) : base;
+  }
   function qrisLabel(provider) {
-    return provider && provider !== "manual" ? "QRIS — " + gatewayName(provider) : "QRIS";
+    return onlineLabel(provider, "qris");
   }
 
   /* ---------- sidebar (YouTube-style collapsible) ---------- */
@@ -121,7 +126,7 @@
       const qris = $("#gwQrisLabel");
       if (qris) qris.textContent = qrisLabel(cfg.provider);
       const hint = $("#payMethodHint");
-      if (hint) hint.textContent = `Jika ${gw} gagal dibuat, sistem otomatis fallback ke transfer manual.`;
+      if (hint) hint.textContent = `Jika pembayaran online via ${gw} gagal dibuat, sistem otomatis fallback ke transfer manual.`;
       if (el && cfg.mode === "sandbox") {
         el.hidden = false;
         el.textContent = `Mode uji ${gw} aktif — pembayaran QRIS tidak memakai uang nyata.`;
@@ -437,7 +442,7 @@
     }
     const btn = $("#bookSubmit");
     if (btn.disabled) return;
-    const paymentMethod = ($("#bookForm input[name='payment_method']:checked") || {}).value || "qris";
+    const paymentMethod = ($("#bookForm input[name='payment_method']:checked") || {}).value || "ewallet";
     const type = ($("#fType input[name='type']:checked") || {}).value || "";
     if (!type) { showToast("Pilih jenis usaha dulu."); return; }
     const name = $("#fName").value.trim();
@@ -486,13 +491,13 @@
       $("#panelStatus").textContent = "Menunggu pembayaran";
       renderMap();
 
-      if (data.payment_method === "qris" && payUrl) {
-        showToast(`Mengarahkan ke pembayaran ${qrisLabel(data.payment_provider)}…`);
+      if (data.payment_method !== "transfer" && payUrl) {
+        showToast(`Mengarahkan ke pembayaran ${onlineLabel(data.payment_provider, data.payment_method)}…`);
         location.href = payUrl;
         return;
       }
       if (data.qris_fallback) {
-        showToast(`QRIS ${gatewayName(data.payment_provider)} gagal. Dialihkan ke konfirmasi transfer via WhatsApp.`);
+        showToast(`Pembayaran online ${gatewayName(data.payment_provider)} gagal. Dialihkan ke konfirmasi transfer via WhatsApp.`);
         location.href = `index.html?code=${encodeURIComponent(data.code)}&fallback=${encodeURIComponent(data.code)}#cek-pesanan`;
         return;
       }
@@ -530,20 +535,19 @@
   function renderFallbackNotice(b) {
     if (!b || b.status !== "pending" || b.payment_method !== "transfer") return "";
     return `<div class="fallback-notice">
-      <strong>${qrisLabel(b.payment_provider)} gagal / dialihkan ke transfer manual</strong>
-      <p>Pesananmu tetap tercatat. Silakan lanjut konfirmasi pembayaran lewat WhatsApp agar admin bisa memverifikasi booking <b>${esc(b.code)}</b>.</p>
+      <strong>Pembayaran online gagal / dialihkan ke transfer manual</strong>
+      <p>Pesananmu tetap tercatat. Silakan transfer ke <strong>${TRANSFER_ACCOUNT}</strong> lalu konfirmasi lewat WhatsApp agar admin bisa memverifikasi booking <b>${esc(b.code)}</b>.</p>
       <a class="btn btn-wa" href="${waTransferLink(b)}" target="_blank" rel="noopener">Lanjut ke WhatsApp</a>
     </div>`;
   }
   function renderCheckResult(b, opts = {}) {
     const status = b.status || "pending";
     const label = statusLabel[status] || status;
-    const method = b.payment_method === "transfer"
-      ? "Transfer manual"
-      : qrisLabel(b.payment_provider);
+    const onlineMethod = onlineLabel(b.payment_provider, b.payment_method);
+    const method = b.payment_method === "transfer" ? "Transfer manual" : onlineMethod;
     const payUrl = b.payment_url || b.snap_url || "";
     const payBtn = status === "pending" && b.payment_method !== "transfer" && payUrl
-      ? `<a class="btn btn-primary" href="${esc(payUrl)}" target="_blank" rel="noopener">Lanjut bayar ${esc(qrisLabel(b.payment_provider))}</a>`
+      ? `<a class="btn btn-primary" href="${esc(payUrl)}" target="_blank" rel="noopener">Lanjut bayar ${esc(onlineMethod)}</a>`
       : "";
     const feeNote = b.payment_fee_idr
       ? `<div><dt>Biaya layanan</dt><dd>${rupiah(b.payment_fee_idr)}</dd></div>
@@ -554,7 +558,7 @@
       ? `<a class="btn btn-wa" href="${wa}" target="_blank" rel="noopener">Konfirmasi transfer via WhatsApp</a>`
       : `<a class="btn btn-wa" href="https://wa.me/${CFG.waMeNumber}?text=${encodeURIComponent(`Halo admin CFDSemarang, saya mau tanya soal pesanan ${b.code}.`)}" target="_blank" rel="noopener">Hubungi admin</a>`;
     const transferNote = status === "pending" && b.payment_method === "transfer"
-      ? `<p class="small muted">Transfer manual: silakan transfer sesuai nominal lalu kirim bukti ke WhatsApp admin untuk verifikasi.</p>`
+      ? `<p class="small muted">Transfer manual ke <strong>${TRANSFER_ACCOUNT}</strong>: silakan transfer sesuai nominal lalu kirim bukti ke WhatsApp admin untuk verifikasi.</p>`
       : "";
     const fallback = opts.showFallback ? renderFallbackNotice(b) : "";
     return `<div class="check-card">

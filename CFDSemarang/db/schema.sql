@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   wa_number    TEXT NOT NULL,                 -- WhatsApp penyewa
   amount_idr   INTEGER NOT NULL,              -- harga saat booking (backup dari config)
   status       TEXT NOT NULL DEFAULT 'pending', -- pending | paid | expired | cancelled
-  payment_method TEXT NOT NULL DEFAULT 'qris', -- qris | transfer
+  payment_method TEXT NOT NULL DEFAULT 'qris', -- qris | ewallet | transfer
   payment_ref  TEXT,                          -- order_id gateway / MANUAL-<code>
   snap_url     TEXT,                          -- kompatibilitas: halaman pembayaran lama
   payment_provider TEXT NOT NULL DEFAULT 'midtrans', -- midtrans | sumopod | manual
@@ -26,16 +26,18 @@ CREATE TABLE IF NOT EXISTS bookings (
   last_webhook_event_id TEXT,
   last_webhook_at TEXT,
   paid_at      TEXT,                          -- ISO timestamp saat webhook paid
-  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-
-  -- Satu lapak hanya bisa dipesan sekali per Minggu.
-  UNIQUE (spot_code, event_date)
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_bookings_date   ON bookings (event_date);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (event_date, status);
 CREATE INDEX IF NOT EXISTS idx_bookings_payment_id ON bookings (payment_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_webhook_event ON bookings (last_webhook_event_id);
+
+-- Satu lapak hanya bisa dipesan sekali per Minggu, selama booking masih aktif.
+-- Booking cancelled/expired tidak boleh mengunci lapak.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_active_unique
+  ON bookings (spot_code, event_date) WHERE status IN ('pending', 'paid');
 
 -- Audit webhook pembayaran (Sumo Pod). event_id UNIQUE dipakai untuk idempotensi.
 CREATE TABLE IF NOT EXISTS payment_events (

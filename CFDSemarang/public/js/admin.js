@@ -198,7 +198,7 @@
       <div class="stat-card stat-green"><span class="stat-n">${paid.length}</span><span class="stat-l">Lunas</span></div>
       <div class="stat-card stat-red"><span class="stat-n">${pend}</span><span class="stat-l">Menunggu bayar</span></div>
       <div class="stat-card"><span class="stat-n">${rupiah(omzet)}</span><span class="stat-l">Dana masuk (net)</span></div>
-      <div class="stat-card"><span class="stat-n">${qrisCount}</span><span class="stat-l">QRIS online</span></div>
+      <div class="stat-card"><span class="stat-n">${qrisCount}</span><span class="stat-l">Online (QRIS/e-wallet)</span></div>
       <div class="stat-card"><span class="stat-n">${manual}</span><span class="stat-l">Transfer manual</span></div>
       <div class="stat-card"><span class="stat-n">${webhook}</span><span class="stat-l">Webhook tercatat</span></div>`;
 
@@ -224,8 +224,8 @@
         <td>${escapeHtml(b.type)}</td>
         <td><a href="${waLink(b.wa)}" target="_blank" rel="noopener">${escapeHtml(b.wa)}</a></td>
         <td>${rupiah(b.total || b.amount)}</td>
-        <td><span class="small">${b.method === "transfer" ? "Transfer" : escapeHtml(qrisLabel(b.provider))}</span></td>
-        <td><span class="small">${gatewayLabel(b.provider)}</span></td>
+        <td><span class="small">${b.method === "transfer" ? "Transfer" : escapeHtml(qrisLabel(b.provider, b.method))}</span></td>
+        <td><span class="small">${escapeHtml(gatewayLabel(b.provider))}</span></td>
         <td class="small"><code>${escapeHtml(b.paymentId || "—")}</code></td>
         <td>${b.paymentUrl
           ? `<a href="${escapeHtml(b.paymentUrl)}" target="_blank" rel="noopener">Buka link</a>`
@@ -265,13 +265,13 @@
       return;
     }
     if (act === "wa-link") {
-      const text = encodeURIComponent(`Halo, ini link pembayaran ${qrisLabel(row.b.provider)} untuk booking ${code}. Silakan dibayar lalu kirim bukti ke sini ya. ${row.b.paymentUrl}`);
+      const text = encodeURIComponent(`Halo, ini link pembayaran ${qrisLabel(row.b.provider, row.b.method)} untuk booking ${code}. Silakan dibayar lalu kirim bukti ke sini ya. ${row.b.paymentUrl}`);
       window.open(`https://wa.me/${CFG.waMeNumber}?text=${text}`, "_blank", "noopener");
       return;
     }
 
     const extra = row && row.b.provider !== "manual" && act === "paid"
-      ? `\n\nBooking ini memakai ${qrisLabel(row.b.provider)}. Tandai lunas hanya jika webhook belum masuk dan pembayaran sudah dicek manual.`
+      ? `\n\nBooking ini memakai ${qrisLabel(row.b.provider, row.b.method)}. Tandai lunas hanya jika webhook belum masuk dan pembayaran sudah dicek manual.`
       : "";
     const label = act === "paid" ? "menandai booking ini LUNAS" : act === "pending" ? "mengembalikan ke menunggu bayar" : "membatalkan booking ini";
     if (!confirm(`Yakin ${label}?\n${code}${extra}`)) return;
@@ -320,8 +320,9 @@
     if (provider === "midtrans") return "Midtrans lama";
     return provider ? String(provider) : "QRIS";
   }
-  function qrisLabel(provider) {
-    return provider && provider !== "manual" ? "QRIS " + gatewayLabel(provider) : "QRIS";
+  function qrisLabel(provider, method) {
+    const base = method === "ewallet" ? "E-wallet" : "QRIS";
+    return provider && provider !== "manual" ? base + " " + gatewayLabel(provider) : base;
   }
 
   function escapeHtml(s) {
@@ -336,7 +337,7 @@
     const head = ["Minggu", "Kode", "Lapak", "Nama", "Jenis usaha", "WhatsApp", "Biaya sewa", "Biaya layanan", "Total dibayar", "Dana masuk", "Metode", "Gateway", "Payment ID", "Link bayar", "Webhook terakhir", "Status bayar", "Dipesan"];
     const lines = [head.join(";")].concat(list.map(({ date, spot, b }) =>
       [fmtDate(date), b.code, spot, b.name, b.type, b.wa, b.amount, b.fee || 0, b.total || b.amount, b.net || b.amount,
-       b.method === "transfer" ? "Transfer manual" : qrisLabel(b.provider),
+       b.method === "transfer" ? "Transfer manual" : qrisLabel(b.provider, b.method),
        gatewayLabel(b.provider), b.paymentId, b.paymentUrl, b.lastWebhookAt ? `${fmtTime(b.lastWebhookAt)} ${b.paymentStatus || ""}`.trim() : "",
        STATUS_LABEL[b.status] || b.status, fmtTime(b.createdAt)]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")));

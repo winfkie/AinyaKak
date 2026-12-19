@@ -78,11 +78,14 @@ async function signatureFor({ clientId, requestId, timestamp, target, digest, se
   return "HMACSHA256=" + (await hmacBase64(secretKey, raw));
 }
 
-export async function createDokuPayment(env, { orderId, amount, successUrl, cancelUrl }) {
+export async function createDokuPayment(env, { orderId, amount, successUrl, cancelUrl, paymentMethodTypes }) {
   const clientId = String(env.DOKU_CLIENT_ID || "").trim();
   const secretKey = String(env.DOKU_SECRET_KEY || "").trim();
   if (!clientId) throw new Error("DOKU_CLIENT_ID belum diset");
   if (!secretKey) throw new Error("DOKU_SECRET_KEY belum diset");
+  const methods = Array.isArray(paymentMethodTypes) && paymentMethodTypes.length
+    ? paymentMethodTypes.map(String)
+    : ["QRIS"];
 
   const requestId = crypto.randomUUID();
   const timestamp = utcTimestamp();
@@ -97,7 +100,7 @@ export async function createDokuPayment(env, { orderId, amount, successUrl, canc
     },
     payment: {
       payment_due_date: 1440, // 24 jam (menit)
-      payment_method_types: ["QRIS"],
+      payment_method_types: methods,
     },
   };
 
