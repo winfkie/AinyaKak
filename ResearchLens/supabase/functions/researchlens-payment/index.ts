@@ -37,30 +37,32 @@ Deno.serve(async (request) => {
     return respond({ error: 'Permintaan tidak valid.' }, 400)
   }
 
-  if (body.action === 'sumopod-webhook') {
+  if (body.action === 'sumopod-webhook' || request.headers.has('x-webhook-token')) {
     const webhookToken = Deno.env.get('SUMOPOD_WEBHOOK_TOKEN')
     if (!webhookToken) return respond({ error: 'Webhook Sumopod belum dikonfigurasi.' }, 500)
     if (request.headers.get('x-webhook-token') !== webhookToken) {
       return respond({ error: 'Token webhook tidak valid.' }, 401)
     }
 
-    const payload = body.payload && typeof body.payload === 'object'
-      ? body.payload as Record<string, unknown>
+    const rawPayload = body.payload ?? body.data ?? body
+    const payload = rawPayload && typeof rawPayload === 'object'
+      ? rawPayload as Record<string, unknown>
       : body
     const orderId = textValue(payload.order_id)
       ?? textValue(payload.orderId)
       ?? textValue(payload.reference_id)
       ?? textValue(payload.payment_id)
-    const status = String(
-      textValue(payload.status)
-      ?? textValue(payload.event_type)
-      ?? textValue(payload.event)
-      ?? '',
-    ).toLowerCase()
+    const completedStatuses = ['completed', 'success', 'paid', 'succeeded', 'payment.completed', 'payment_success', 'payment.succeeded']
+    const statuses = [
+      payload.status,
+      payload.event_type,
+      payload.event,
+      payload.payment_status,
+    ].filter((value): value is string => typeof value === 'string').map((value) => value.toLowerCase())
 
     if (!orderId) return respond({ error: 'Order ID tidak ditemukan.' }, 400)
-    if (!['completed', 'success', 'paid', 'payment.completed', 'payment_success'].includes(status)) {
-      return respond({ received: true, status })
+    if (!statuses.some((status) => completedStatuses.includes(status))) {
+      return respond({ received: true, status: statuses[0] ?? 'unknown' })
     }
 
     const { data: payment, error: paymentError } = await admin
@@ -96,7 +98,6 @@ Deno.serve(async (request) => {
   }
 
   const apiKey = Deno.env.get('SUMOPOD_API_KEY')
-  const webhookUrl = Deno.env.get('SUMOPOD_WEBHOOK_URL')
   if (!apiKey) return respond({ error: 'SUMOPOD_API_KEY belum dikonfigurasi.' }, 500)
 
   const environment = Deno.env.get('SUMOPOD_ENVIRONMENT') === 'production'
