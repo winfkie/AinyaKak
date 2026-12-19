@@ -50,6 +50,9 @@ Deno.serve(async (req: Request) => {
       return respond({ error: 'Kuota AI tidak dapat diverifikasi. Pastikan migrasi database sudah diterapkan.' }, 500)
     }
     const quota = quotaRows?.[0]
+    if (quota?.monthly_limit === 0) {
+      return respond({ error: 'Fitur AI tersedia untuk paket Harian atau Bulanan. Pilih paket di Pengaturan.' }, 403)
+    }
     if (!quota?.allowed) {
       return respond({ error: `Kuota AI bulanan sudah habis (${quota?.used ?? 0}/${quota?.monthly_limit ?? 0}).` }, 429)
     }
@@ -62,7 +65,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         systemInstruction: {
           parts: [{
-            text: 'Anda adalah ResearchLens, asisten riset akademik yang cermat. Jawab sepenuhnya dalam bahasa Indonesia, kecuali istilah akademik, kutipan, judul karya, DOI, dan nama jurnal yang perlu dipertahankan. Gunakan hanya informasi yang diberikan pengguna. Jangan pernah mengarang artikel, sitasi, DOI, temuan penelitian, atau bukti. Tandai saran dan ketidakpastian dengan jelas. Susun jawaban secara terstruktur.',
+            text: 'Anda adalah ResearchLens, penelaah akademik yang cermat. Jawab sepenuhnya dalam bahasa Indonesia, kecuali istilah akademik, kutipan, judul karya, DOI, dan nama jurnal yang perlu dipertahankan. Gunakan gaya telaah peneliti senior: matang, natural, kritis, spesifik pada sumber, dan runtut. Langsung bahas substansi; hindari pembuka generik, pengulangan, bahasa promosi, serta frasa seperti "Sebagai AI". Jangan mengaku sebagai manusia atau profesor. Gunakan hanya informasi yang diberikan pengguna. Jangan pernah mengarang artikel, sitasi, DOI, temuan penelitian, atau bukti. Bedakan temuan yang benar-benar dilaporkan dari interpretasi Anda dengan bahasa yang wajar, dan nyatakan secara singkat bila informasi penting tidak tersedia. Tulis sebagai teks biasa tanpa Markdown, tanda pagar, tanda bintang, bullet, emoji, atau tabel Markdown. Gunakan judul bagian sederhana tanpa simbol dan paragraf utuh; bila tugas meminta butir instrumen, letakkan setiap butir pada baris tersendiri tanpa bullet.',
           }],
         },
         contents: [{ role: 'user', parts: [{ text: body.prompt.slice(0, 45000) }] }],
@@ -81,7 +84,7 @@ Deno.serve(async (req: Request) => {
       await refundQuota()
       return respond({ error: 'Penyedia AI mengembalikan jawaban kosong.' }, 502)
     }
-    return respond({ result: content })
+    return respond({ result: normalizeAcademicText(content) })
   } catch (error) {
     console.error('researchlens-ai failed', error)
     if (quotaReserved) {
@@ -97,3 +100,14 @@ Deno.serve(async (req: Request) => {
     })
   }
 })
+
+function normalizeAcademicText(value: string) {
+  return value
+    .replace(/^ {0,3}#{1,6}\s*/gm, '')
+    .replace(/^\s*[•*+-]\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/`{1,3}/g, '')
+    .trim()
+}

@@ -14,7 +14,24 @@ type Project = { id: string; title: string; description: string; topic: string; 
 type Paper = { id: string; project_id: string | null; title: string; authors: string[]; year: number | null; journal: string; doi: string | null; abstract: string; url: string | null; storage_path: string | null; extracted_text: string }
 type ResearchOutput = { id: string; project_id: string | null; kind: string; title: string; input: Record<string, unknown>; output: Record<string, unknown>; created_at: string }
 type Citation = { id: string; paper_id: string | null; style: string; citation_text: string; created_at: string }
-type Profile = { id: string; full_name: string; plan: 'free' | 'pro' | 'team'; role: string }
+type Profile = { id: string; full_name: string; plan: 'free' | 'pro' | 'team'; plan_expires_at: string | null; role: string }
+type PurchasePeriod = 'daily' | 'monthly'
+type PaymentRequest = {
+  id: string
+  user_id: string
+  plan: 'pro' | 'team'
+  billing_period: PurchasePeriod | 'legacy'
+  amount: number
+  status: 'pending' | 'approved' | 'rejected'
+  proof_path: string | null
+  provider: string | null
+  provider_order_id: string | null
+  provider_reference: string | null
+  provider_payment_url: string | null
+  provider_status: string | null
+  created_at: string
+  reviewed_at: string | null
+}
 type DiscoveryPaper = Omit<Paper, 'id' | 'project_id' | 'storage_path' | 'extracted_text'> & { source: string }
 type RecoveryStatus = 'idle' | 'checking' | 'valid' | 'invalid' | 'unavailable'
 
@@ -49,8 +66,31 @@ function BrandMark({ size = 40 }: { size?: number }) {
   </span>
 }
 
-function planLabel(plan: Profile['plan'] | undefined) {
-  return plan === 'free' ? 'Gratis' : plan === 'team' ? 'Tim' : 'Pro'
+function planLabel(plan: Profile['plan'] | undefined, expiresAt?: string | null) {
+  if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) plan = 'free'
+  return plan === 'free' ? 'Gratis' : 'Premium'
+}
+
+function hasPremiumAccess(profile: Profile | null) {
+  return Boolean(profile && (profile.role === 'admin' || (profile.plan !== 'free'
+    && (!profile.plan_expires_at || new Date(profile.plan_expires_at).getTime() > Date.now()))))
+}
+
+function UpgradeCard({ feature, setPage }: { feature: string; setPage: (page: Page) => void }) {
+  return (
+    <Card className="mx-auto max-w-2xl p-8 text-center">
+      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eaf0ed] text-forest"><Sparkles size={22} /></span>
+      <h2 className="mt-5 font-display text-xl font-bold">Upgrade to Premium</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#78877e]">
+        Fitur <strong>{feature}</strong> tersedia untuk pengguna Premium aktif.
+      </p>
+      <Button className="mt-5" onClick={() => setPage('settings')}>Lihat pilihan paket <ArrowRight size={14} /></Button>
+    </Card>
+  )
+}
+
+function purchasePeriodLabel(period: PaymentRequest['billing_period']) {
+  return period === 'daily' ? 'Harian' : period === 'monthly' ? 'Bulanan' : 'Paket sebelumnya'
 }
 
 function researchKindLabel(kind: string) {
@@ -105,6 +145,10 @@ function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [page, setPage] = useState<Page>('overview')
+  const [pendingPurchasePlan, setPendingPurchasePlan] = useState<PurchasePeriod | null>(() => {
+    const savedPlan = window.sessionStorage.getItem('researchlens-pending-purchase')
+    return savedPlan === 'daily' || savedPlan === 'monthly' ? savedPlan : null
+  })
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
@@ -126,6 +170,25 @@ function App() {
 
   const notifyError = useCallback((message: string) => { setError(message); setNotice('') }, [])
   const notify = useCallback((message: string) => { setNotice(message); setError('') }, [])
+  const isPremium = hasPremiumAccess(profile)
+  const choosePlan = (plan: 'free' | PurchasePeriod) => {
+    if (plan === 'free') {
+      window.sessionStorage.removeItem('researchlens-pending-purchase')
+      setPendingPurchasePlan(null)
+    } else {
+      window.sessionStorage.setItem('researchlens-pending-purchase', plan)
+      setPendingPurchasePlan(plan)
+    }
+    if (session) setPage('settings')
+    else {
+      setAuthMode('register')
+      setPage('overview')
+    }
+  }
+  const clearPendingPurchasePlan = useCallback(() => {
+    window.sessionStorage.removeItem('researchlens-pending-purchase')
+    setPendingPurchasePlan(null)
+  }, [])
 
   useEffect(() => {
     if (!supabase) {
@@ -234,7 +297,7 @@ function App() {
   useEffect(() => {
     if (!supabase || !session?.user) { setProfile(null); return }
     let active = true
-    supabase.from('profiles').select('id, full_name, plan, role').eq('id', session.user.id).single()
+    supabase.from('profiles').select('id, full_name, plan, plan_expires_at, role').eq('id', session.user.id).single()
       .then(({ data, error: profileError }) => {
         if (!active) return
         if (profileError) notifyError(profileError.message)
@@ -242,6 +305,21 @@ function App() {
       })
     return () => { active = false }
   }, [session])
+
+  useEffect(() => {
+    if (session && pendingPurchasePlan) setPage('settings')
+  }, [session, pendingPurchasePlan])
+
+  useEffect(() => {
+    if (!profile?.plan_expires_at) return
+    const remaining = new Date(profile.plan_expires_at).getTime() - Date.now()
+    if (remaining <= 0) return
+    const timeout = window.setTimeout(
+      () => setProfile((current) => current ? { ...current } : current),
+      remaining + 1000,
+    )
+    return () => window.clearTimeout(timeout)
+  }, [profile?.plan_expires_at])
 
   const reloadData = async () => {
     if (!supabase || !session?.user) return
@@ -365,6 +443,7 @@ function App() {
 
   const saveOutput = async (kind: ResearchOutput['kind'], title: string, input: Record<string, unknown>, result: string) => {
     if (!supabase || !session?.user) throw new Error('Anda harus masuk untuk menyimpan riset.')
+    if (!hasPremiumAccess(profile)) throw new Error('Penyimpanan hasil riset tersedia untuk paket Harian atau Bulanan.')
     const { error: saveError } = await supabase.from('research_outputs').insert({
       user_id: session.user.id, project_id: typeof input.project_id === 'string' ? input.project_id : null,
       kind, title, input, output: { text: result },
@@ -375,6 +454,7 @@ function App() {
 
   const runAi = async (action: string, prompt: string) => {
     if (!supabase) throw new Error('Hubungkan Supabase untuk menggunakan alat riset berbasis AI.')
+    if (!hasPremiumAccess(profile)) throw new Error('Alat riset AI tersedia untuk paket Harian atau Bulanan.')
     const { data, error: functionError } = await supabase.functions.invoke('researchlens-ai', { body: { action, prompt } })
     if (functionError) throw new Error(await edgeFunctionErrorMessage(functionError))
     if (data?.error) throw new Error(data.error)
@@ -407,6 +487,7 @@ function App() {
       mode={authMode}
       setMode={setAuthMode}
       showAuth={(mode) => { setAuthMode(mode); setPage('overview') }}
+      onChoosePlan={choosePlan}
       authEmail={authEmail} setAuthEmail={setAuthEmail}
       authPassword={authPassword} setAuthPassword={setAuthPassword}
       authName={authName} setAuthName={setAuthName}
@@ -422,17 +503,19 @@ function App() {
           <BrandMark />
           <div className="brand-name"><div className="font-display text-[17px] font-extrabold tracking-tight">Research<span className="text-forest">Lens</span></div><div className="text-[10px] font-semibold tracking-[.13em] text-[#91a096]">RUANG KERJA RISET</div></div>
         </div>
-        {navigation.map((group) => (
-          <div key={group.label} className="mb-7">
+        {navigation.map((group) => {
+          const items = group.items
+          if (!items.length) return null
+          return <div key={group.label} className="mb-7">
             <div className="sidebar-label mb-2 px-3 text-[10px] font-bold tracking-[.14em] text-[#9ba79e]">{group.label}</div>
-            <nav className="space-y-1">{group.items.map(({ id, label, icon: Icon }) => (
+            <nav className="space-y-1">{items.map(({ id, label, icon: Icon }) => (
               <button key={id} onClick={() => { setPage(id); setMobileMenu(false); setError(''); setNotice('') }}
                 title={label} className={`nav-button flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition ${page === id ? 'bg-[#eaf0ed] text-forest' : 'text-[#69786f] hover:bg-[#f7f5f0] hover:text-ink'}`}>
                 <Icon size={17} strokeWidth={1.9} /><span>{label}</span>
               </button>
             ))}</nav>
           </div>
-        ))}
+        })}
         <div className="mb-7">
           <div className="sidebar-label mb-2 px-3 text-[10px] font-bold tracking-[.14em] text-[#9ba79e]">AKUN</div>
           <nav className="space-y-1">
@@ -441,7 +524,7 @@ function App() {
           </nav>
         </div>
         <div className="plan-card mt-6 rounded-2xl bg-[#edf2ef] p-4">
-          <div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold text-forest">PAKET {planLabel(profile?.plan)}</span><Sparkles size={14} className="text-sage" /></div>
+          <div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold text-forest">PAKET {planLabel(profile?.plan, profile?.plan_expires_at)}</span><Sparkles size={14} className="text-sage" /></div>
           <p className="mb-3 text-xs leading-5 text-[#738178]">Kelola literatur dan gagasan Anda di satu tempat.</p>
           <button onClick={() => setPage('settings')} className="text-xs font-bold text-forest hover:underline">Lihat paket <ArrowRight size={12} className="ml-1 inline" /></button>
         </div>
@@ -465,7 +548,7 @@ function App() {
             <div><p className="mb-2 text-[11px] font-bold uppercase tracking-[.15em] text-sage">RUANG KERJA RISET</p><h1 className="font-display text-[30px] font-bold tracking-tight text-ink">{pageTitles[page]}</h1><p className="mt-1.5 text-sm text-[#849087]">{pageSubtitle(page)}</p></div>
             <div className="flex items-center gap-2">
               <div className="hidden items-center gap-2 rounded-xl border border-[#e7ede7] bg-white px-3 py-2.5 text-xs text-[#8c9990] sm:flex"><Search size={14} /> Ruang kerja Anda</div>
-              <button onClick={() => setPage('projects')} className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-white shadow-sm transition hover:bg-[#123a35]" title="Proyek baru"><Plus size={19} /></button>
+              {isPremium && <button onClick={() => setPage('projects')} className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-white shadow-sm transition hover:bg-[#123a35]" title="Proyek baru"><Plus size={19} /></button>}
             </div>
           </header>
           {error && <Notice kind="error" message={error} onClose={() => setError('')} />}
@@ -475,13 +558,18 @@ function App() {
           {page === 'projects' && <ProjectsPage projects={projects} papers={papers} onCreate={saveProject} onRefresh={reloadData} onError={notifyError} onNotice={notify} />}
           {page === 'discovery' && <DiscoveryPage projects={projects} onSave={savePaper} />}
           {page === 'library' && <LibraryPage papers={papers} projects={projects} userId={session.user.id} onRefresh={reloadData} onError={notifyError} onNotice={notify} />}
-          {page === 'analyzer' && <AnalyzerPage papers={papers} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
-          {page === 'gaps' && <InsightPage kind="gap" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
-          {page === 'matrix' && <InsightPage kind="matrix" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
-          {page === 'questionnaire' && <QuestionnairePage projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
+          {!isPremium && page === 'analyzer' && <UpgradeCard feature="Penganalisis artikel" setPage={setPage} />}
+          {isPremium && page === 'analyzer' && <AnalyzerPage papers={papers} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
+          {!isPremium && page === 'gaps' && <UpgradeCard feature="Pencari kesenjangan riset" setPage={setPage} />}
+          {isPremium && page === 'gaps' && <InsightPage kind="gap" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
+          {!isPremium && page === 'matrix' && <UpgradeCard feature="Matriks riset" setPage={setPage} />}
+          {isPremium && page === 'matrix' && <InsightPage kind="matrix" papers={papers} projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
+          {!isPremium && page === 'questionnaire' && <UpgradeCard feature="Pembuat kuesioner" setPage={setPage} />}
+          {isPremium && page === 'questionnaire' && <QuestionnairePage projects={projects} onRun={runAi} onSave={saveOutput} onError={notifyError} />}
           {page === 'citations' && <CitationPage papers={papers} citations={citations} onRefresh={reloadData} onError={notifyError} onNotice={notify} />}
-          {page === 'reports' && <ReportsPage outputs={outputs} />}
-          {page === 'settings' && <SettingsPage profile={profile} email={session.user.email ?? ''} onSave={async (name) => {
+          {!isPremium && page === 'reports' && <UpgradeCard feature="Pembuat laporan" setPage={setPage} />}
+          {isPremium && page === 'reports' && <ReportsPage outputs={outputs} />}
+          {page === 'settings' && <SettingsPage profile={profile} email={session.user.email ?? ''} userId={session.user.id} initialPurchasePlan={pendingPurchasePlan} onPurchaseIntentHandled={clearPendingPurchasePlan} onError={notifyError} onNotice={notify} onSave={async (name) => {
             if (!supabase) return
             const { error: saveError } = await supabase.from('profiles').update({ full_name: name, updated_at: new Date().toISOString() }).eq('id', session.user.id)
             if (saveError) notifyError(saveError.message)
@@ -545,8 +633,9 @@ async function edgeFunctionErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Tidak dapat terhubung ke layanan AI.'
 }
 
-function Landing({ configured, missingSupabaseEnvironmentVariables, mode, setMode, showAuth, authEmail, setAuthEmail, authPassword, setAuthPassword, authName, setAuthName, sendPasswordReset, signIn, loading, message }: {
+function Landing({ configured, missingSupabaseEnvironmentVariables, mode, setMode, showAuth, onChoosePlan, authEmail, setAuthEmail, authPassword, setAuthPassword, authName, setAuthName, sendPasswordReset, signIn, loading, message }: {
   configured: boolean; missingSupabaseEnvironmentVariables: string[]; mode: 'login' | 'register'; setMode: (mode: 'login' | 'register') => void; showAuth: (mode: 'login' | 'register') => void
+  onChoosePlan: (plan: 'free' | PurchasePeriod) => void
   authEmail: string; setAuthEmail: (value: string) => void; authPassword: string; setAuthPassword: (value: string) => void
   authName: string; setAuthName: (value: string) => void; sendPasswordReset: (email: string) => Promise<void>
   signIn: (event: FormEvent) => void; loading: boolean; message: string
@@ -614,10 +703,10 @@ function Landing({ configured, missingSupabaseEnvironmentVariables, mode, setMod
     <section id="workflow" className="px-6 py-20 lg:px-10"><div className="mx-auto grid max-w-[1160px] items-center gap-10 md:grid-cols-2"><div><p className="mb-3 text-xs font-bold tracking-[.16em] text-sage">ALUR YANG LEBIH JELAS</p><h2 className="font-display text-3xl font-bold tracking-tight sm:text-[38px]">Wawasan berikutnya<br />lebih dekat dari yang Anda kira.</h2><p className="mt-4 max-w-md text-sm leading-6 text-[#829087]">Mulai dari sebuah topik, kumpulkan sumber tepercaya, lalu gunakan perangkat yang tepat untuk menata bacaan dan mengembangkan arah riset Anda.</p><div className="mt-7 space-y-4">{['Buat proyek berdasarkan pertanyaan riset Anda', 'Temukan dan kelola sumber ilmiah tepercaya', 'Analisis, bandingkan, dan ekspor hasil riset'].map((item, index) => <div key={item} className="flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-mint text-xs font-bold text-forest">{index + 1}</span><span className="text-sm font-medium text-[#627168]">{item}</span></div>)}</div></div><Card className="bg-[#eaf0ed] p-6 sm:p-8"><div className="mb-5 flex items-center justify-between"><span className="text-xs font-bold tracking-wider text-forest">RUANG KERJA YANG TUMBUH BERSAMA ANDA</span><Sparkles size={17} className="text-sage" /></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">01</div><div className="mt-1 text-xs text-[#829087]">Proyek terarah</div></div><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">02</div><div className="mt-1 text-xs text-[#829087]">Sumber tepercaya</div></div><div className="rounded-xl bg-white p-4"><div className="text-2xl font-bold">03</div><div className="mt-1 text-xs text-[#829087]">Wawasan yang saling terhubung</div></div><div className="rounded-xl bg-forest p-4 text-white"><div className="text-2xl font-bold">→</div><div className="mt-1 text-xs text-white/75">Pertanyaan Anda berikutnya</div></div></div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e2ebe2] bg-white px-4 py-3 text-xs text-[#718078]"><Check size={15} className="text-forest" /> Pastikan setiap gagasan tetap berpijak pada bukti.</div></Card></div></section>
 
     <section id="pricing" className="bg-white px-6 py-20 lg:px-10"><div className="mx-auto max-w-[1120px]"><div className="mb-10 text-center"><p className="mb-3 text-xs font-bold tracking-[.16em] text-sage">PAKET SEDERHANA</p><h2 className="font-display text-3xl font-bold">Ruang untuk mengembangkan riset Anda.</h2><p className="mt-3 text-sm text-[#829087]">Pilih ruang kerja yang sesuai dengan cara Anda bekerja.</p></div><div className="grid gap-4 md:grid-cols-3">{[
-      { name: 'Gratis', label: 'Gratis', price: 'Rp0', desc: 'Tempat yang tepat untuk memulai.', features: ['2 proyek riset aktif', 'Simpan hingga 25 artikel', 'Penelusuran Crossref & OpenAlex', 'Alat analisis riset'] },
-      { name: 'Pro', label: 'Pro', price: 'Rp25.000', desc: 'Untuk riset mandiri yang terarah.', features: ['Proyek riset tanpa batas', 'Pustaka artikel tanpa batas', 'Alat analisis riset lebih lengkap', 'Ekspor PDF & DOCX'] },
-      { name: 'Tim', label: 'Tim', price: 'Rp70.000', desc: 'Ruang lebih luas untuk riset aktif.', features: ['Semua fitur Pro', 'Akses akun dikelola admin', 'Dasbor penggunaan ruang kerja', 'Kolaborasi ruang kerja'] },
-    ].map((plan, index) => <Card key={plan.name} className={`p-6 ${index === 1 ? 'border-forest ring-1 ring-forest' : ''}`}><div className="flex items-center justify-between"><h3 className="font-display text-lg font-bold">{plan.label}</h3>{index === 1 && <span className="rounded-full bg-mint px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-forest">POPULER</span>}</div><p className="mt-2 text-xs text-[#829087]">{plan.desc}</p><div className="mt-5 font-display text-3xl font-extrabold">{plan.price}<span className="font-sans text-sm font-medium text-[#8b978f]">{index ? ' / bulan' : ' / selamanya'}</span></div><ul className="my-6 space-y-3">{plan.features.map((feature) => <li key={feature} className="flex items-center gap-2 text-xs text-[#66766c]"><Check size={14} className="text-forest" />{feature}</li>)}</ul><Button variant={index === 1 ? 'primary' : 'secondary'} className="w-full" onClick={() => open('register')}>{index === 2 ? 'Hubungi kami' : 'Mulai sekarang'} <ArrowRight size={14} /></Button></Card>)}</div><p className="mt-5 text-center text-xs text-[#97a198]">Paket ditampilkan sebagai pratinjau produk. Penagihan belum terhubung.</p></div></section>
+      { name: 'Gratis', label: 'Gratis', price: 'Rp0', desc: 'Kelola literatur dan karya riset Anda secara gratis.', period: 'selamanya', term: 'free' as const, features: ['Pengelolaan literatur', 'Pustaka literatur', 'Sitasi', 'Ringkasan', 'Proyek saya'] },
+      { name: 'Harian', label: 'Harian', price: 'Rp1.500', desc: 'Akses seluruh fitur Premium selama 24 jam.', period: '24 jam', term: 'daily' as const, features: ['Semua fitur Gratis', 'Penganalisis artikel', 'Pencari kesenjangan riset', 'Matriks riset', 'Kuesioner & laporan'] },
+      { name: 'Bulanan', label: 'Bulanan', price: 'Rp30.000', desc: 'Akses seluruh fitur Premium selama 30 hari.', period: '30 hari', term: 'monthly' as const, features: ['Semua fitur Gratis', 'Penganalisis artikel', 'Pencari kesenjangan riset', 'Matriks riset', 'Kuesioner & laporan'] },
+    ].map((plan, index) => <Card key={plan.name} className={`p-6 ${index === 2 ? 'border-forest ring-1 ring-forest' : ''}`}><div className="flex items-center justify-between"><h3 className="font-display text-lg font-bold">{plan.label}</h3>{index === 2 && <span className="rounded-full bg-mint px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-forest">POPULER</span>}</div><p className="mt-2 text-xs text-[#829087]">{plan.desc}</p><div className="mt-5 font-display text-3xl font-extrabold">{plan.price}<span className="font-sans text-sm font-medium text-[#8b978f]"> / {plan.period}</span></div><ul className="my-6 space-y-3">{plan.features.map((feature) => <li key={feature} className="flex items-center gap-2 text-xs text-[#66766c]"><Check size={14} className="text-forest" />{feature}</li>)}</ul><Button variant={index === 2 ? 'primary' : 'secondary'} className="w-full" onClick={() => { onChoosePlan(plan.term); if (plan.term !== 'free') open('register') }}>{index === 0 ? 'Mulai gratis' : `Pilih ${plan.label}`} <ArrowRight size={14} /></Button></Card>)}</div><p className="mt-5 text-center text-xs text-[#97a198]">Pembayaran otomatis melalui QRIS Sumopod. Masa Premium dimulai setelah pembayaran berhasil.</p></div></section>
 
     <footer className="flex flex-wrap items-center justify-between gap-3 px-6 py-7 text-xs text-[#849087] lg:px-10"><span>© 2025 ResearchLens. Untuk riset yang bermakna.</span><span>Perangkat yang cermat. Bukti Anda. Gagasan Anda.</span></footer>
 
@@ -904,7 +993,7 @@ function PaperPicker({ papers, value, onChange, label = 'Pilih artikel' }: { pap
 }
 
 function AiResult({ title, result }: { title: string; result: string }) {
-  return <Card className="p-5 sm:p-6"><div className="mb-4 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf0ed] text-forest"><Sparkles size={16} /></span><h3 className="font-display text-sm font-bold">{title}</h3></div><div className="whitespace-pre-wrap text-sm leading-7 text-[#53645a]">{result}</div><div className="mt-5 border-t border-[#e9ebe7] pt-3 text-[11px] leading-5 text-[#99a39b]">Catatan kerja yang dibuat AI. Periksa setiap klaim pada sumber asli sebelum mengutip atau mengandalkannya.</div></Card>
+  return <Card className="p-5 sm:p-6"><div className="mb-4 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf0ed] text-forest"><FileText size={16} /></span><h3 className="font-display text-sm font-bold">{title}</h3></div><div className="whitespace-pre-wrap text-sm leading-7 text-[#53645a]">{result}</div><div className="mt-5 border-t border-[#e9ebe7] pt-3 text-[11px] leading-5 text-[#99a39b]">Periksa setiap klaim pada sumber asli sebelum mengutip atau mengandalkannya.</div></Card>
 }
 
 function AnalyzerPage({ papers, onRun, onSave, onError }: { papers: Paper[]; onRun: (action: string, prompt: string) => Promise<string>; onSave: (kind: string, title: string, input: Record<string, unknown>, result: string) => Promise<void>; onError: (message: string) => void }) {
@@ -1056,21 +1145,114 @@ function ReportsPage({ outputs }: { outputs: ResearchOutput[] }) {
 
 function safeFileName(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'researchlens-report' }
 
-function SettingsPage({ profile, email, onSave }: { profile: Profile | null; email: string; onSave: (name: string) => Promise<void> }) {
+function SettingsPage({ profile, email, userId, initialPurchasePlan, onPurchaseIntentHandled, onSave, onError, onNotice }: {
+  profile: Profile | null
+  email: string
+  userId: string
+  initialPurchasePlan: PurchasePeriod | null
+  onPurchaseIntentHandled: () => void
+  onSave: (name: string) => Promise<void>
+  onError: (message: string) => void
+  onNotice: (message: string) => void
+}) {
   const [name, setName] = useState(profile?.full_name ?? '')
+  const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([])
+  const [paymentRequestsLoaded, setPaymentRequestsLoaded] = useState(false)
+  const [autoCheckoutHandled, setAutoCheckoutHandled] = useState(false)
+  const [selectedRequest, setSelectedRequest] = useState<PaymentRequest | null>(null)
+  const [paymentBusy, setPaymentBusy] = useState(false)
+  const plans: { name: 'free' | PurchasePeriod; label: string; price: string; duration: string; detail: string }[] = [
+    { name: 'free', label: 'Gratis', price: 'Rp0', duration: 'selamanya', detail: 'Literatur, pustaka, sitasi, ringkasan, dan proyek' },
+    { name: 'daily', label: 'Harian', price: 'Rp1.500', duration: '1 hari', detail: 'Akses semua fitur Premium' },
+    { name: 'monthly', label: 'Bulanan', price: 'Rp30.000', duration: '30 hari', detail: 'Akses semua fitur Premium' },
+  ]
   useEffect(() => setName(profile?.full_name ?? ''), [profile?.full_name])
-  const plans = [{ name: 'Gratis', label: 'Gratis', price: 'Rp0', detail: 'Mulai menelusuri' }, { name: 'Pro', label: 'Pro', price: 'Rp25.000', detail: 'Untuk riset mandiri' }, { name: 'Tim', label: 'Tim', price: 'Rp70.000', detail: 'Untuk ruang kerja bersama' }]
+
+  const loadPaymentRequests = useCallback(async () => {
+    if (!supabase) return
+    const { data, error: requestError } = await supabase.from('payment_requests')
+      .select('id, user_id, plan, billing_period, amount, status, proof_path, provider, provider_order_id, provider_reference, provider_payment_url, provider_status, created_at, reviewed_at')
+      .eq('user_id', userId).order('created_at', { ascending: false }).limit(10)
+    if (requestError) onError(`Riwayat pembayaran tidak dapat dimuat: ${requestError.message}`)
+    else {
+      const requests = data as PaymentRequest[]
+      setPaymentRequests(requests)
+      setSelectedRequest((current) => current ? requests.find((request) => request.id === current.id) ?? null : null)
+      setPaymentRequestsLoaded(true)
+    }
+  }, [userId, onError])
+  useEffect(() => { void loadPaymentRequests() }, [loadPaymentRequests])
+
+  const createPaymentRequest = useCallback(async (period: PurchasePeriod) => {
+    if (!supabase) { onError('Supabase belum dikonfigurasi.'); return }
+    setPaymentBusy(true)
+    const { data, error: requestError } = await supabase.functions.invoke('researchlens-payment', {
+      body: {
+        action: 'create-payment',
+        period,
+        success_return_url: window.location.origin,
+      },
+    })
+    if (requestError || data?.error) {
+      onError(data?.error ?? 'Permintaan pembayaran gagal dibuat.')
+    } else if (typeof data?.payment_url === 'string') {
+      await loadPaymentRequests()
+      onNotice(`Pesanan ${purchasePeriodLabel(period)} dibuat. Lanjutkan pembayaran QRIS melalui Sumopod.`)
+      window.open(data.payment_url, '_blank', 'noopener,noreferrer')
+    } else {
+      onError('Provider tidak mengembalikan tautan pembayaran.')
+    }
+    setPaymentBusy(false)
+  }, [userId, onError, onNotice, loadPaymentRequests])
+
+  useEffect(() => {
+    if (!initialPurchasePlan || !paymentRequestsLoaded || autoCheckoutHandled) return
+    setAutoCheckoutHandled(true)
+    const pendingRequest = paymentRequests.find((request) => request.status === 'pending')
+    if (pendingRequest) {
+      setSelectedRequest(pendingRequest)
+      onNotice('Lanjutkan pembayaran yang masih menunggu verifikasi.')
+    } else {
+      void createPaymentRequest(initialPurchasePlan)
+    }
+    onPurchaseIntentHandled()
+  }, [initialPurchasePlan, paymentRequestsLoaded, autoCheckoutHandled, paymentRequests, createPaymentRequest, onNotice, onPurchaseIntentHandled])
+  const pendingPaymentRequest = paymentRequests.find((request) => request.status === 'pending')
+
   return <div className="space-y-5">
     <Card className="p-5 sm:p-6"><div className="mb-5"><h2 className="font-display text-sm font-bold">Profil</h2><p className="mt-1 text-xs text-[#8d9991]">Identitas dan preferensi akun Anda.</p></div><div className="grid gap-4 md:max-w-xl"><Field label="Nama lengkap" value={name} onChange={setName} placeholder="Nama Anda" /><label className="block space-y-1.5"><span className="text-sm font-semibold text-[#46564c]">Alamat email</span><input disabled value={email} className="w-full rounded-xl border border-[#e4e6e1] bg-[#f7f5f0] px-3.5 py-3 text-sm text-[#849087]" /></label><div><Button onClick={() => void onSave(name)}>Simpan profil</Button></div></div></Card>
-    <Card className="p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-sm font-bold">Paket Anda</h2><p className="mt-1 text-xs text-[#8d9991]">Paket saat ini: <span className="font-bold text-forest">{planLabel(profile?.plan)}</span></p></div><span className="rounded-full bg-[#eaf0ed] px-3 py-1.5 text-[10px] font-bold text-forest">PEMBAYARAN BELUM TERHUBUNG</span></div><div className="mt-5 grid gap-3 md:grid-cols-3">{plans.map((plan) => <div key={plan.name} className={`rounded-xl border p-4 ${profile?.plan === plan.name.toLowerCase() ? 'border-sage bg-[#edf2ef]' : 'border-[#e9ebe7]'}`}><div className="flex items-center justify-between"><h3 className="font-display text-sm font-bold">{plan.label}</h3>{profile?.plan === plan.name.toLowerCase() && <Check size={15} className="text-forest" />}</div><div className="mt-3 font-display text-2xl font-bold">{plan.price}<span className="font-sans text-xs font-normal text-[#8c9990]"> / bulan</span></div><p className="mt-1 text-xs text-[#88958c]">{plan.detail}</p></div>)}</div><p className="mt-4 rounded-xl bg-[#fff9eb] p-3 text-xs leading-5 text-[#856d35]">Pembayaran langganan dan perubahan paket berbayar belum tersedia. Tidak ada pembayaran yang akan diproses; hubungi administrator ruang kerja untuk mengubah paket.</p></Card>
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-sm font-bold">Paket Anda</h2><p className="mt-1 text-xs text-[#8d9991]">Paket saat ini: <span className="font-bold text-forest">{planLabel(profile?.plan, profile?.plan_expires_at)}</span>{profile?.plan_expires_at && new Date(profile.plan_expires_at).getTime() > Date.now() && <span> · aktif sampai {new Date(profile.plan_expires_at).toLocaleDateString('id-ID')}</span>}</p></div><span className="rounded-full bg-[#eaf0ed] px-3 py-1.5 text-[10px] font-bold text-forest">SUMOPOD · QRIS</span></div>
+      <div className="mt-5 grid gap-3 md:grid-cols-3">{plans.map((plan) => {
+        const activePeriod = paymentRequests.find((request) => request.status === 'approved')?.billing_period
+        const isCurrent = plan.name === 'free'
+          ? planLabel(profile?.plan, profile?.plan_expires_at) === 'Gratis'
+          : hasPremiumAccess(profile) && activePeriod === plan.name
+        return <div key={plan.name} className={`rounded-xl border p-4 ${isCurrent ? 'border-sage bg-[#edf2ef]' : 'border-[#e9ebe7]'}`}><div className="flex items-center justify-between"><h3 className="font-display text-sm font-bold">{plan.label}</h3>{isCurrent && <Check size={15} className="text-forest" />}</div><div className="mt-3 font-display text-2xl font-bold">{plan.price}<span className="font-sans text-xs font-normal text-[#8c9990]"> / {plan.duration}</span></div><p className="mt-1 text-xs text-[#88958c]">{plan.detail}</p>{plan.name === 'daily' || plan.name === 'monthly' ? <Button className="mt-4 w-full" disabled={paymentBusy || paymentRequests.some((request) => request.status === 'pending')} onClick={() => void createPaymentRequest(plan.name === 'daily' ? 'daily' : 'monthly')}>Pilih {plan.label}</Button> : null}</div>
+      })}</div>
+      {pendingPaymentRequest && <div className="mt-4 rounded-xl border border-[#e9ebe7] bg-[#fbfaf7] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-semibold">Pembayaran {purchasePeriodLabel(pendingPaymentRequest.billing_period)} menunggu konfirmasi</p><p className="mt-1 text-xs text-[#849087]">Selesaikan pembayaran QRIS melalui tautan Sumopod. Status akan diperbarui otomatis.</p></div><Button variant="secondary" onClick={() => setSelectedRequest(pendingPaymentRequest)}>Lihat pembayaran</Button></div></div>}
+      {paymentRequests.some((request) => request.status !== 'pending') && <div className="mt-5 border-t border-[#e9ebe7] pt-4"><h3 className="text-xs font-bold">Riwayat pembayaran</h3><div className="mt-2 space-y-2">{paymentRequests.filter((request) => request.status !== 'pending').slice(0, 5).map((request) => <div key={request.id} className="flex justify-between gap-3 text-xs"><span>{purchasePeriodLabel(request.billing_period)} · Rp{request.amount.toLocaleString('id-ID')} · {new Date(request.created_at).toLocaleDateString('id-ID')}</span><span className={request.status === 'approved' ? 'font-semibold text-forest' : 'font-semibold text-[#a54c3d]'}>{request.status === 'approved' ? 'Disetujui' : 'Ditolak'}</span></div>)}</div></div>}
+      <p className="mt-4 rounded-xl bg-[#fff9eb] p-3 text-xs leading-5 text-[#856d35]">Pembayaran diproses melalui Sumopod. Masa Premium Harian dimulai 24 jam dan Bulanan 30 hari setelah status pembayaran berhasil diterima.</p>
+    </Card>
+    {selectedRequest && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="qris-dialog-title">
+      <Card className="my-auto w-full max-w-lg p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-4"><div><h2 id="qris-dialog-title" className="font-display text-lg font-bold">Paket {purchasePeriodLabel(selectedRequest.billing_period)}</h2><p className="mt-1 text-sm text-[#849087]">Total: <strong className="text-ink">Rp{selectedRequest.amount.toLocaleString('id-ID')}</strong> untuk {selectedRequest.billing_period === 'daily' ? '24 jam' : '30 hari'}</p></div><button aria-label="Tutup QRIS" onClick={() => setSelectedRequest(null)} className="rounded-lg p-2 text-[#849087] hover:bg-[#f1f2ee]"><X size={18} /></button></div>
+        {selectedRequest.provider_payment_url
+          ? <a href={selectedRequest.provider_payment_url} target="_blank" rel="noopener noreferrer" className="button-primary mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white">Bayar dengan QRIS <ArrowUpRight size={15} /></a>
+          : <p className="mt-5 rounded-xl bg-[#fff9eb] p-3 text-xs text-[#856d35]">Tautan pembayaran belum tersedia.</p>}
+        <p className="mt-3 text-xs leading-5 text-[#62736a]">Pembayaran diproses otomatis oleh Sumopod. Jangan menutup halaman ini sampai pembayaran selesai.</p>
+      </Card>
+    </div>}
     <Card className="p-5"><div className="flex items-start gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eaf0ed] text-forest"><CircleHelp size={17} /></span><div><h3 className="text-sm font-semibold">Riset Anda tetap milik Anda</h3><p className="mt-1 max-w-2xl text-xs leading-5 text-[#849087]">ResearchLens menyimpan pekerjaan Anda di proyek Supabase yang dikonfigurasi. PDF yang diunggah bersifat pribadi untuk akun Anda. Permintaan AI mengirimkan teks yang Anda pilih ke penyedia AI yang dikonfigurasi.</p></div></div></Card>
   </div>
 }
 
 type AdminUser = Profile & { email: string; ai_usage: number; banned: boolean; created_at: string }
+type AdminPaymentRequest = PaymentRequest & { email: string; full_name: string; proof_url: string | null }
 
 function AdminPage({ profiles, onError, onNotice }: { profiles: typeof supabase; onError: (message: string) => void; onNotice: (message: string) => void }) {
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [payments, setPayments] = useState<AdminPaymentRequest[]>([])
   const [stats, setStats] = useState({ users: 0, projects: 0, papers: 0, aiUsage: 0 })
   const [busy, setBusy] = useState(true)
   const loadUsers = useCallback(async () => {
@@ -1082,6 +1264,28 @@ function AdminPage({ profiles, onError, onNotice }: { profiles: typeof supabase;
     setBusy(false)
   }, [profiles, onError])
   useEffect(() => { void loadUsers() }, [loadUsers])
+
+  const loadPayments = useCallback(async () => {
+    if (!profiles) return
+    const { data, error: requestError } = await profiles.functions.invoke('researchlens-admin', { body: { action: 'list-payment-requests' } })
+    if (requestError || data?.error) onError(data?.error ?? requestError.message)
+    else setPayments(data.payments as AdminPaymentRequest[])
+  }, [profiles, onError])
+  useEffect(() => { void loadPayments() }, [loadPayments])
+
+  const reviewPayment = async (request: AdminPaymentRequest, decision: 'approved' | 'rejected') => {
+    if (!profiles) return
+    const { data, error: requestError } = await profiles.functions.invoke('researchlens-admin', {
+      body: { action: 'review-payment-request', requestId: request.id, decision },
+    })
+    if (requestError || data?.error) onError(data?.error ?? requestError.message)
+    else {
+      onNotice(decision === 'approved'
+        ? `Pembayaran ${purchasePeriodLabel(request.billing_period)} disetujui; Premium aktif ${request.billing_period === 'daily' ? '1 hari' : '30 hari'}.`
+        : 'Pembayaran ditolak.')
+      await Promise.all([loadPayments(), loadUsers()])
+    }
+  }
 
   const changeUser = async (user: AdminUser, action: 'set-plan' | 'set-access', value: string | boolean) => {
     if (!profiles) return
@@ -1100,14 +1304,17 @@ function AdminPage({ profiles, onError, onNotice }: { profiles: typeof supabase;
       { label: 'Artikel di pustaka', value: stats.papers, icon: Library },
       { label: 'Permintaan AI bulan ini', value: stats.aiUsage, icon: Sparkles },
     ].map(({ label, value, icon: Icon }) => <Card key={label} className="p-4"><div className="flex items-center justify-between text-xs text-[#819087]">{label}<Icon size={16} className="text-forest" /></div><div className="mt-2 font-display text-2xl font-bold">{value}</div></Card>)}</div>
+    <Card className="overflow-hidden"><div className="border-b border-[#e9ebe7] p-5"><h2 className="font-display text-sm font-bold">Verifikasi pembayaran QRIS</h2><p className="mt-1 text-xs text-[#8d9991]">Periksa nominal dan transaksi di rekening merchant sebelum menyetujui.</p></div>
+      {payments.length ? <div className="divide-y divide-[#ebece8]">{payments.map((payment) => <div key={payment.id} className="flex flex-wrap items-center justify-between gap-4 p-5"><div className="min-w-[220px]"><p className="text-sm font-semibold">{payment.full_name || 'Peneliti'} · {purchasePeriodLabel(payment.billing_period)} · Rp{payment.amount.toLocaleString('id-ID')}</p><p className="mt-1 text-xs text-[#849087]">{payment.email} · {new Date(payment.created_at).toLocaleString('id-ID')}</p><p className="mt-1 text-xs font-semibold">{payment.status === 'pending' ? 'Menunggu verifikasi' : payment.status === 'approved' ? 'Disetujui' : 'Ditolak'}</p></div><div className="flex items-center gap-2">{payment.proof_url ? <a href={payment.proof_url} target="_blank" rel="noreferrer" className="rounded-xl border border-[#e4e6e1] px-3 py-2 text-xs font-semibold text-forest hover:bg-[#fbfaf7]">Lihat bukti</a> : <span className="text-xs text-[#a54c3d]">Belum ada bukti</span>}{payment.status === 'pending' && <><Button disabled={!payment.proof_url} onClick={() => void reviewPayment(payment, 'approved')}>Setujui</Button><Button variant="danger" onClick={() => void reviewPayment(payment, 'rejected')}>Tolak</Button></>}</div></div>)}</div> : <p className="p-5 text-sm text-[#849087]">Belum ada permintaan pembayaran.</p>}
+    </Card>
     <Card className="overflow-hidden"><div className="flex items-center justify-between border-b border-[#e9ebe7] p-5"><div><h2 className="font-display text-sm font-bold">Akun pengguna</h2><p className="mt-1 text-xs text-[#8d9991]">Kelola akses paket, serta tangguhkan atau pulihkan akun.</p></div><span className="rounded-full bg-[#f0f1ed] px-2.5 py-1 text-[10px] font-bold text-forest">ADMIN</span></div>
       {busy ? <div className="p-5 text-sm text-[#849087]">Memuat akun…</div> : users.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-[#fbfaf7] text-[10px] uppercase tracking-wider text-[#98a39b]"><tr><th className="px-5 py-3">Pengguna</th><th className="px-5 py-3">Paket</th><th className="px-5 py-3">Peran</th><th className="px-5 py-3">AI bulan ini</th><th className="px-5 py-3">Akses</th></tr></thead>
         <tbody className="divide-y divide-[#ebece8]">{users.map((user) => <tr key={user.id}><td className="px-5 py-3 font-semibold">{user.full_name || 'Peneliti'}<span className="mt-1 block font-normal text-[#9aa49c]">{user.email || `${user.id.slice(0, 8)}…`}</span></td>
-          <td className="px-5 py-3"><select aria-label={`Plan for ${user.email}`} value={user.plan} onChange={(e) => void changeUser(user, 'set-plan', e.target.value)} className="rounded-lg border border-[#e4e6e1] bg-white px-2 py-1.5 text-[11px] font-bold uppercase text-forest"><option value="free">Gratis</option><option value="pro">Pro</option><option value="team">Tim</option></select></td>
+          <td className="px-5 py-3"><select aria-label={`Plan for ${user.email}`} value={user.plan} onChange={(e) => void changeUser(user, 'set-plan', e.target.value)} className="rounded-lg border border-[#e4e6e1] bg-white px-2 py-1.5 text-[11px] font-bold uppercase text-forest"><option value="free">Gratis</option><option value="pro">Premium</option><option value="team">Tim lama</option></select></td>
           <td className="px-5 py-3 capitalize">{roleLabel(user.role)}</td><td className="px-5 py-3">{user.ai_usage}</td>
           <td className="px-5 py-3"><button onClick={() => void changeUser(user, 'set-access', !user.banned)} className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${user.banned ? 'bg-[#eaf0ed] text-forest' : 'bg-[#fff4f1] text-[#a54c3d]'}`}>{user.banned ? 'Pulihkan' : 'Tangguhkan'}</button></td></tr>)}</tbody></table></div> : <p className="p-5 text-sm text-[#849087]">Profil akun tidak ditemukan.</p>}
     </Card>
-    <div className="rounded-xl border border-[#f0dfb9] bg-[#fff9eb] p-4 text-xs leading-5 text-[#856d35]">Kuota AI bulanan: Gratis 5 · Pro 200 · Tim 1.000. Pembayaran belum terhubung, sehingga perubahan paket dikelola administrator dan tidak membebankan biaya kepada pengguna.</div>
+    <div className="rounded-xl border border-[#f0dfb9] bg-[#fff9eb] p-4 text-xs leading-5 text-[#856d35]">Paket Gratis hanya mencakup penelusuran, pustaka, dan sitasi. Paket Harian aktif 1 hari; Bulanan aktif 30 hari setelah bukti pembayaran disetujui.</div>
   </div>
 }
 

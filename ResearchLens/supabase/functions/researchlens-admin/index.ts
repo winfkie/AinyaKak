@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
         { count: projectCount, error: projectsError },
         { count: paperCount, error: papersError },
       ] = await Promise.all([
-        admin.from('profiles').select('id, full_name, plan, role, created_at').order('created_at', { ascending: false }),
+        admin.from('profiles').select('id, full_name, plan, plan_expires_at, role, created_at').order('created_at', { ascending: false }),
         admin.from('ai_usage').select('user_id, usage_count, month').eq('month', new Date().toISOString().slice(0, 7) + '-01'),
         admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
         admin.from('projects').select('id', { count: 'exact', head: true }),
@@ -65,11 +65,63 @@ Deno.serve(async (req: Request) => {
       })
     }
 
+    if (body.action === 'list-payment-requests') {
+      const [
+        { data: requests, error: requestsError },
+        { data: profiles, error: profilesError },
+        { data: authUsers, error: usersError },
+      ] = await Promise.all([
+        admin.from('payment_requests')
+          .select('id, user_id, plan, billing_period, amount, status, proof_path, created_at, reviewed_at')
+          .order('created_at', { ascending: false }).limit(50),
+        admin.from('profiles').select('id, full_name'),
+        admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+      ])
+      if (requestsError || profilesError || usersError) {
+        console.error('Admin list payment requests failed', requestsError ?? profilesError ?? usersError)
+        return respond({ error: 'Could not load payment requests' }, 500)
+      }
+
+      const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]))
+      const emailById = new Map((authUsers?.users ?? []).map((item) => [item.id, item.email ?? '']))
+      const payments = await Promise.all((requests ?? []).map(async (request) => {
+        let proofUrl: string | null = null
+        if (request.proof_path) {
+          const { data, error: proofError } = await admin.storage.from('payment-proofs')
+            .createSignedUrl(request.proof_path, 300)
+          if (proofError) throw proofError
+          proofUrl = data.signedUrl
+        }
+        return {
+          ...request,
+          full_name: profileById.get(request.user_id) ?? '',
+          email: emailById.get(request.user_id) ?? '',
+          proof_url: proofUrl,
+        }
+      }))
+      return respond({ payments })
+    }
+
+    if (body.action === 'review-payment-request') {
+      if (typeof body.requestId !== 'string' || !['approved', 'rejected'].includes(body.decision)) {
+        return respond({ error: 'A valid payment request and decision are required' }, 400)
+      }
+      const { error: reviewError } = await admin.rpc('review_payment_request', {
+        p_request_id: body.requestId,
+        p_decision: body.decision,
+      })
+      if (reviewError) {
+        console.error('Admin payment review failed', reviewError)
+        return respond({ error: 'Could not review payment request; it may already have been reviewed' }, 409)
+      }
+      return respond({ ok: true })
+    }
+
     if (body.action === 'set-plan') {
       if (typeof body.userId !== 'string' || !['free', 'pro', 'team'].includes(body.plan)) {
         return respond({ error: 'A valid user and plan are required' }, 400)
       }
-      const { error: updateError } = await admin.from('profiles').update({ plan: body.plan }).eq('id', body.userId)
+      const { error: updateError } = await admin.from('profiles').update({ plan: body.plan, plan_expires_at: null }).eq('id', body.userId)
       if (updateError) return respond({ error: 'Could not update the user plan' }, 500)
       return respond({ ok: true })
     }
