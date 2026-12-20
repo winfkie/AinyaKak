@@ -1,8 +1,8 @@
 # Pethron
-
+**Live:** https://pethron.cyraptoryoa.workers.dev
 Simulator latihan pitch, business case, dan sidang skripsi. Rekam suara, dapet skor kesiapan 0–10, audit filler words, lalu dibantai 3 pertanyaan juri AI plus Golden Answer.
 
-Dibangun dengan Next.js 16 (App Router, TypeScript, Tailwind CSS 4), Gemini untuk analisis bahasa, dan Sumopod Dynamic QRIS untuk pembayaran.
+Dibangun dengan Next.js 16 (App Router, TypeScript, Tailwind CSS 4), Gemini untuk analisis bahasa, dan Sumopod Dynamic QRIS dengan fallback QRIS statis untuk pembayaran.
 
 ---
 
@@ -47,10 +47,10 @@ Ambil key Gemini di <https://aistudio.google.com/app/apikey>, key Sumopod di das
 ## 3. Alur produk
 
 1. **Guest mode dulu.** `/studio` dan `/history` langsung bisa dipakai tanpa login. Sesi guest disimpan di `localStorage` key `pethron_guest_sessions`.
-2. **Auth baru muncul saat perlu.** Klik "Simpan Akun Permanen" atau upgrade paket → modal login/register (ada tombol **1-Click Demo Account**). Setelah sukses, semua sesi guest dimigrasi ke `pethron_user_account` dan key guest dibersihkan.
+2. **Supabase Auth baru muncul saat perlu.** Klik "Simpan Akun Permanen" atau upgrade paket → modal login/register (ada tombol **1-Click Demo Account**). Setelah sukses, semua sesi guest dimigrasi ke `pethron_user_account` dan key guest dibersihkan.
 3. **Studio 4 langkah:** kalibrasi (tipe sesi, durasi, bahasa, persona juri, catatan deck + 3 sample deck) → rekam suara (Web Speech API, waveform, timer, fallback ketik transkrip) → audit delivery (skor 0–10, filler, WPM, narrative check, rewrite) → Q&A adversarial (3 pertanyaan dibacakan TTS, jawaban dinilai, Golden Answer). Laporan disimpan ke history.
 4. **History:** grafik progres skor, statistik, detail expandable per sesi, export markdown, hapus sesi.
-5. **Pricing:** Free / Pro Solo Rp29.000 / Team Pack Rp69.000 dengan checkout QRIS dinamis.
+5. **Pricing:** Free / Solo Pass Rp29.000 / Squad Rp69.000 dengan checkout QRIS dinamis.
 
 ## 4. Struktur
 
@@ -109,9 +109,9 @@ Verifikasi `x-sumopod-signature` (HMAC-SHA256 hex atas raw body). Saat status ja
 ## 6. Catatan produksi
 
 - Akun dan sesi disimpan di `localStorage` (sesuai alur guest-first). Untuk multi-device, ganti `src/lib/store.ts` dengan backend auth + DB.
-- `src/lib/payment-store.ts` menyimpan order di memori proses + file `.pethron-data/payments.json` supaya dev restart nggak kehilangan order. Di produksi (serverless / Cloudflare Pages) ganti dengan KV, D1, Redis, atau Postgres — jangan andalkan filesystem.
+- `src/lib/payment-store.ts` menyimpan order di memori proses + file `.pethron-data/payments.json` supaya dev restart nggak kehilangan order. Di produksi (serverless / Cloudflare Workers) ganti dengan KV, D1, Redis, atau Postgres — jangan andalkan filesystem.
 - Webhook harus diarahkan ke URL publik (`https://domain-kamu/api/sumopod/webhook`); `localhost` nggak bisa dipanggil Sumopod.
-- `next.config.ts` sengaja tanpa `output: "export"` karena API routes butuh server. Untuk Cloudflare Pages pakai `@cloudflare/next-on-pages`.
+- `next.config.ts` sengaja tanpa `output: "export"` karena API routes butuh server. Untuk Cloudflare Workers sesuaikan dengan konfigurasi deployment runtime yang dipakai.
 - Password akun lokal disimpan apa adanya untuk demo. Jangan dipakai sebagai auth produksi.
 
 ## 7. Stack
